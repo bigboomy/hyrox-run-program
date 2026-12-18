@@ -753,13 +753,23 @@ function updateNext(){
   b.dataset.i = i;
   b.innerHTML = `<small>Next run \u00b7 ${esc(where)}</small>\u25b6 ${esc(s.w===0 ? s.title : runLabel(s) + " \u00b7 " + s.title)}`;
 }
-$("nextRun").addEventListener("click", ()=>{
-  const i = +$("nextRun").dataset.i, box = $("s"+i); if(!box) return;
+/* Scroll to one session and flash it. Used by "Next run" and by links like #run-5-1. */
+function showSession(i){
+  const box = $("s"+i); if(!box) return;
   const row = box.closest(".sess"); if(!row) return;
   const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   row.scrollIntoView({behavior: calm ? "auto" : "smooth", block:"start"});
   row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
-});
+}
+$("nextRun").addEventListener("click", ()=> showSession(+$("nextRun").dataset.i));
+/* Links from the iPhone widget: #run-5-1 opens Run 5.1 of the program you're on. */
+function showRunFromHash(){
+  const m = /^#run-(\d+)-(\d+)$/.exec(location.hash); if(!m) return;
+  const w = +m[1], n = +m[2];
+  const i = PROGRAM.findIndex(s => s.w===w && parseInt(String(s.run).replace(/\D/g,""),10)===n);
+  if(i >= 0) showSession(i);
+}
+window.addEventListener("hashchange", showRunFromHash);
 function updateStrip(){
   const min = minWeekOffset();
   if(weekOffset < min) weekOffset = min;
@@ -1515,6 +1525,7 @@ updateSummaries();
 applyLock();
 updateStrip();
 applyDefaultFolds();
+showRunFromHash();
 
 /* ============================ ADD TO HOME SCREEN ============================ */
 (function(){ try {
