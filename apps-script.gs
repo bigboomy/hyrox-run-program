@@ -4,7 +4,14 @@
  *                one row per session per athlete PER PROGRAM, updated in place.
  *                Blank Program on an old row means the 14-week block, so rows written
  *                before the 8/12-week programs existed keep updating in place.
+ *  Athletes tab: one row per athlete, updated in place on every sync: where they are in their plan,
+ *                status (on track / behind / test due), runs done, last logged, hard runs and extra minutes
+ *                in the last 14 days, 1-min test and priority, latest 12-min check, race goal, Foundation.
  */
+const ATHLETES_SHEET = 'Athletes';
+const ATHLETE_HEAD = ['Email', 'Name', 'Coach', 'Program', 'Race date', 'Where', 'Status', 'Runs done',
+  'Last logged', 'Hard runs (14d)', 'Extra min (14d)', '1-min test (m)', 'Fatigue factor %', 'Priority',
+  'Latest 12-min check', 'Race goal', 'Foundation', 'Updated'];
 const SHEET_NAME = 'Results';
 const PROGRESS_SHEET = 'Progress';
 
@@ -50,7 +57,9 @@ function saveProgress(d) {
   const email = String(d.email || '').trim().toLowerCase().slice(0, 120);
   const name = clean(d.name, 80);
   const entries = Array.isArray(d.entries) ? d.entries.slice(0, 60) : [];
-  if (!validEmail(email) || !entries.length) return out({ status: 'invalid' });
+  if (!validEmail(email)) return out({ status: 'invalid' });
+  if (d.summary && typeof d.summary === 'object') saveAthlete(email, name, d);
+  if (!entries.length) return out({ status: 'saved', rows: 0 });
 
   const sh = sheet(PROGRESS_SHEET,
     ['Email', 'Name', 'Week', 'Run', 'Session', 'Km', 'Done', 'Logged on', 'Updated', 'Coach', 'Program']);
@@ -87,6 +96,24 @@ function saveProgress(d) {
   });
   if (appends.length) sh.getRange(sh.getLastRow() + 1, 1, appends.length, appends[0].length).setValues(appends);
   return out({ status: 'saved', rows: entries.length });
+}
+
+/* ---------------- one row per athlete ---------------- */
+function saveAthlete(email, name, d) {
+  const s = d.summary;
+  const num = (v, lo, hi) => { const n = Number(v); return v === '' || v === null || !(n >= lo && n <= hi) ? '' : n; };
+  const date = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  const row = [email, name, coach(d), prog(d), date(s.race), clean(s.where, 60), clean(s.status, 200),
+    num(s.runs, 0, 200), date(s.last), num(s.hard14, 0, 50), num(s.extra14, 0, 3000), num(s.test1, 150, 600),
+    num(s.ff, 0, 100), clean(s.priority, 20), clean(s.check12, 40), clean(s.goal, 10), clean(s.fnd, 40), new Date()];
+  const sh = sheet(ATHLETES_SHEET, ATHLETE_HEAD);
+  const last = sh.getLastRow();
+  if (last > 1) {
+    const emails = sh.getRange(2, 1, last - 1, 1).getValues();
+    const i = emails.findIndex(r => String(r[0]).toLowerCase() === email);
+    if (i >= 0) { sh.getRange(i + 2, 1, 1, row.length).setValues([row]); return; }
+  }
+  sh.appendRow(row);
 }
 
 /* ---------------- helpers ---------------- */

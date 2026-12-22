@@ -182,7 +182,9 @@ const STRIDES_HOW = ["Each stride is about 20 sec, roughly 80–100m.",
 const STRIDES_SHORT = "Strides: build to fast but relaxed (80–90% effort, about 1500m race pace), walk back between each.";
 const RUNWALK_NOTE = "New to this? Run 4 min, walk 1 min, and build towards 30 min continuous.";
 const COMPROMISED_NOTE = "In the gym? Add one HYROX station between reps to practise running on tired legs.";
-const HALFSIM_NOTE = "Run each 1km at race pace, then go straight into a station at race weight. Rotate SkiErg, sled push, row and wall balls.";
+// VO2max float sessions (aerobiccapacity.com), easiest first: on/off with no standing rest.
+const FLOATS = ["10 \u00d7 30 sec on / 30 sec float","12 \u00d7 30 sec on / 30 sec float","6 \u00d7 45 sec on / 45 sec float","14 \u00d7 30 sec on / 30 sec float","8 \u00d7 45 sec on / 45 sec float","4 \u00d7 90 sec on / 90 sec float","16 \u00d7 30 sec on / 30 sec float","6 \u00d7 60 sec on / 60 sec float","10 \u00d7 45 sec on / 45 sec float","2 \u00d7 (10 \u00d7 30 sec on / 30 sec float), 1 min between sets"];
+const HALFSIM_NOTE = "Run each 1km at race pace, then go straight into a half station at race weight: 1) 500 m SkiErg, 2) 25 m sled push, 3) 500 m row, 4) 50 wall balls. No rest except the walk to the next run.";
 const EARLY_END_NOTE = "Your race is still a few weeks away, so do a 6-minute retest on the day this plan would have been race day. Then build a new plan: tap Custom, keep your race date and tap Rebuild. Use this result as your new 6-min test.";
 // Bonus Zone 2: optional extra easy run in Build and race-specific weeks. Kept OUT of the sessions array
 // (own tick ids "b<week>") so it never shifts existing tick ids and never counts toward completion %.
@@ -247,7 +249,7 @@ function buildCustom(N, lv, early){
     const r = LADDER[li++];
     S.push(Object.assign({w, run:"Run 1", title:"Speed", zone:"vo2", cool:5}, li-1 <= 5 ? {warm:5} : {strides:3}, r));
     let run2;
-    if(w === L.HS) run2 = {w, run:"Run 2", title:"Half sim", zone:"lt", work:"4 × (1km run + 1 station)", warm:10, cool:5, note:HALFSIM_NOTE};
+    if(w === L.HS) run2 = {w, run:"Run 2", title:"Half sim", zone:"lt", work:"4 × (1km run + 1 station)", warm:10, cool:5, halfSim:true, note:HALFSIM_NOTE};
     else if(two) run2 = (alt++ % 2 === 0) ? thRun(w) : z2Run(w, "40–50 min continuous");
     else if(w <= L.baseTo){
       // New runners get two run/walk weeks first, then the same ramp from the bottom.
@@ -435,12 +437,31 @@ function sessionParts(s, sp){
   const round = s.roundRest ? `${s.roundRest} rest between rounds` : "";
   const cool = s.cool ? `${s.cool} min easy` : "";
   let note = s.note || "";
-  if(s.racePace && sp){ const p = pace(sp.lt); note += ` Race target: ${p.main} /km for each of your 8 race kms.`; }
-  return {warm, rest: bits.join(""), round, cool, strides: s.stridesAfter ? STRIDES_SHORT : "", note: note.trim(), go};
+  const rs = raceSplits();
+  let gym = "", flt = "";
+  if(s.racePace){
+    const m = /(\d+)\s*\u00d7\s*(\d+)\s*(km|m)/.exec(s.work), d = m ? (m[3] === "km" ? +m[2]*1000 : +m[2]) : 1000;
+    if(rs){
+      const rep = v => fmt(v*d/1000);
+      note = note.replace(COMPROMISED_NOTE, "").trim() + ` Your race splits: rep 1 at ${rep(rs.sp[0])} (Run 1 pace, hold back), reps 2\u20137 at ${rep(rs.mid)}, rep 8 at ${rep(rs.sp[7])}${d !== 1000 ? ` (per ${d} m)` : ""}.`;
+    } else if(sp){ const p = pace(sp.lt); note += ` Race target: ${p.main} /km. Set a goal time in Race day run splits to get your own race splits here.`; }
+    else note += " Set a goal time in Race day run splits to get your own race splits here.";
+    gym = "In a gym: after reps 2, 4, 6 and 8 do one station at race weight (20 wall balls, 250 m row, 10 burpee broad jumps, 20 m sandbag lunges), then go straight into the next rep at the same pace. Rest as written after the station.";
+  }
+  if(s.halfSim && rs) note += ` Run each 1 km at ${fmt(rs.mid)}, your middle-run race pace.`;
+  // VO2 float option on Build speed runs (aerobiccapacity progression): work at 6-min test pace, float at half speed
+  if(s.title === "Speed" && s.zone === "vo2" && PHASES[s.w] === "Build"){
+    const wks = [...new Set(PROGRAM.filter(x => x.title === "Speed" && x.zone === "vo2" && PHASES[x.w] === "Build").map(x => x.w))];
+    const f = FLOATS[Math.min(FLOATS.length-1, Math.max(0, wks.indexOf(s.w)))];
+    const d6 = parseFloat(state[blockFor(s.w).field]) || latest6();
+    const wp = valid(d6) ? ` at ${fmt(360000/d6)} /km, floats at ${fmt(720000/d6)} /km` : "";
+    flt = `Treadmill or float option: ${f}${wp}. No standing rest. Swap in for the reps above if you prefer.`;
+  }
+  return {warm, rest: bits.join(""), round, cool, strides: s.stridesAfter ? STRIDES_SHORT : "", note: note.trim(), go, gym, flt};
 }
 // The same thing as one line of text, for the PDF and calendar.
 function sessionFlat(p){
-  return [p.warm && `Warm-up: ${p.warm}.`, p.cool && `Cool-down: ${p.cool}.`, p.strides, p.rest && `Rest: ${p.go ? p.rest.replace("your go HR", p.go + " bpm") : p.rest}.`, p.round && `Rounds: ${p.round}.`, p.note].filter(Boolean).join(" ");
+  return [p.warm && `Warm-up: ${p.warm}.`, p.cool && `Cool-down: ${p.cool}.`, p.strides, p.rest && `Rest: ${p.go ? p.rest.replace("your go HR", p.go + " bpm") : p.rest}.`, p.round && `Rounds: ${p.round}.`, p.note, p.gym, p.flt].filter(Boolean).join(" ");
 }
 function renderHr(){
   const x = hrInputs(), go = goNumber();
@@ -550,6 +571,16 @@ function parseDur(t, hmFirst){
   return NaN;
 }
 function fmtH(sec){ sec = Math.round(sec); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s2 = sec%60; return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s2).padStart(2,"0"); }
+// The athlete's 8 race splits (seconds per 1 km run) from their goal time, or null.
+function raceSplits(){
+  const r = state.race || {}, fin = parseDur(r.fin, true), runIn = parseDur(r.run, false);
+  if(!(fin > 1800 && fin < 4*3600)) return null;
+  const est = !(r.exp === "exp" && runIn > 900 && runIn < fin);
+  const total = est ? fin*RUN_SHARE[r.sex || "f"] : runIn;
+  const sp = SPLIT_SHARE[r.exp === "exp" ? "exp" : "first"][r.sex || "f"].map(x => x*total);
+  const mid = sp.slice(1,7);
+  return {sp, total, fin, avg: total/8, mid: mid.reduce((a,b) => a+b, 0)/6, est};
+}
 function renderRace(){
   const out = $("raceOut"); if(!out) return;
   const r = state.race, fin = parseDur(r.fin, true), runIn = parseDur(r.run, false);
@@ -686,7 +717,9 @@ function render(){
       paceHtml = `<span class="pill hr">Zone 2</span>` + (hr ? `<b>${hr.text}</b><span>Heart rate</span>` : `<span>Enter your age</span>`);
     } else if(s.zone){
       paceHtml = `<span class="pill ${s.zone}">${ZONES[s.zone].name}</span>`;
-      if(sp){ const p = pace(sp[s.zone]); paceHtml += `<b>${p.main} /km</b><span>${p.fast}–${p.slow}</span><span class="rpe">${ZONES[s.zone].rpe}</span>`; }
+      const rsx = (s.racePace || s.halfSim) ? raceSplits() : null;
+      if(rsx) paceHtml = paceHtml.replace(`>${ZONES[s.zone].name}<`, ">Race pace<") + `<b>${fmt(rsx.mid)} /km</b><span>race pace</span><span class="rpe">Goal ${fmtH(rsx.fin)}</span>`;
+      else if(sp){ const p = pace(sp[s.zone]); paceHtml += `<b>${p.main} /km</b><span>${p.fast}–${p.slow}</span><span class="rpe">${ZONES[s.zone].rpe}</span>`; }
       else paceHtml += `<span>Enter test</span>`;
     }
     const sx = sessionParts(s, sp);
@@ -694,7 +727,9 @@ function render(){
     const spec = (sx.warm ? `<span class="k">Warm-up</span><span class="v">${esc(sx.warm)}</span>` : "") +
                  (sx.cool ? `<span class="k">Cool-down</span><span class="v">${esc(sx.cool)}</span>` : "") +
                  (sx.rest ? `<span class="k">Rest</span><span class="v">${esc(sx.rest)}</span>` : "") +
-                 (sx.round ? `<span class="k">Rounds</span><span class="v">${esc(sx.round)}</span>` : "");
+                 (sx.round ? `<span class="k">Rounds</span><span class="v">${esc(sx.round)}</span>` : "") +
+                 (sx.gym ? `<span class="k">Gym option</span><span class="v">${esc(sx.gym)}</span>` : "") +
+                 (sx.flt ? `<span class="k">Float option</span><span class="v">${esc(sx.flt)}</span>` : "");
     const min = checked && !openDone.has(id);
     html += `<div class="sess${s.opt?" opt":""}${s.test?" test":""}${checked?" done":""}${min?" min":""}">
       <input type="checkbox" id="${id}" ${checked?"checked":""} aria-label="Mark ${esc(s.run)} week ${s.w} done">
@@ -943,6 +978,7 @@ function nextMilestone(pw){
   const toGo = PROG.weeks - pw;
   return `Race day · ${fmtDay(parseISO(state.custom.race))}${toGo > 0 ? " · " + toGo + " week" + (toGo === 1 ? "" : "s") + " to go" : ""}`;
 }
+let lastPlanNow = {head:"", status:""};
 function renderPlanNow(){
   const box = $("planNow"); if(!box) return;
   const pw = planWeekNow();
@@ -978,6 +1014,7 @@ function renderPlanNow(){
            : ahead ? "You’re ahead of the calendar. That’s fine, but don’t skip the easier weeks." : "On track.";
     jump = "wk" + pw;
   }
+  lastPlanNow = {head, status};
   box.innerHTML = `<div class="pn-head">${esc(head)}</div>${cue ? `<p class="pn-cue">${esc(cue)}</p>` : ""}${status ? `<p class="pn-status${/On track/.test(status) ? " ok" : ""}">${esc(status)}</p>` : ""}
     <p class="pn-ms"><span class="hrk">Next milestone</span> ${esc(nextMilestone(pw))}</p>
     ${jump ? `<button type="button" class="btn ghost pn-go" data-jump="${jump}">Go to this week</button>` : ""}`;
@@ -1004,7 +1041,7 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
 /* ============================ EVENTS ============================ */
 ["name","age","email","test","retest","retest2","test1"].forEach(k=>{
   $(k).value = state[k]||"";
-  $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); });
+  $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); if(k === "test1") queueSync(); });
 });
 ["restHr","peakHr"].forEach(k=>{
   $(k).value = state[k]||"";
@@ -1013,7 +1050,7 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
 $("raceFin").value = state.race.fin || ""; $("raceRun").value = state.race.run || "";
 $("raceSex").value = state.race.sex || "f"; $("raceExp").value = state.race.exp || "first";
 [["raceFin","fin"],["raceRun","run"],["raceSex","sex"],["raceExp","exp"]].forEach(([id,k])=>{
-  $(id).addEventListener(id.startsWith("raceS") || id === "raceExp" ? "change" : "input", e=>{ state.race[k] = e.target.value.trim(); save(state); renderRace(); });
+  $(id).addEventListener(id.startsWith("raceS") || id === "raceExp" ? "change" : "input", e=>{ state.race[k] = e.target.value.trim(); save(state); renderRace(); render(); queueSync(); });
 });
 $("hrDevices").addEventListener("click", e=>{
   const d = e.target.dataset && e.target.dataset.dev; if(!d) return;
@@ -1088,21 +1125,21 @@ $("program").addEventListener("change", e=>{
     const v = parseInt(t.value, 10);
     if(d.fmin){ if(v > 0){ l.min = v; l.on = toISO(new Date()); (state.ftick || (state.ftick = {}))[id] = true; openDone.add(id); } else delete l.min; }
     else { if(v >= 0 && t.value !== "") l.ns = v; else delete l.ns; }
-    save(state); render(); updateStrip(); return;
+    save(state); render(); updateStrip(); queueSync(); return;
   }
   if(d.fchk){
     const k = +d.fchk, v = parseInt(t.value, 10), c = state.fchk || (state.fchk = {ver:"", res:{}});
     if(!c.res) c.res = {};
     const ver = c.ver || (fnd() && fnd().track === "m" ? "best" : "steady");
     if(v > 0){ c.res[k] = {m:v, ver}; (state.ftick || (state.ftick = {}))[fid(k,1)] = true; openDone.add(fid(k,1)); } else delete c.res[k];
-    save(state); render(); updateStrip(); return;
+    save(state); render(); updateStrip(); queueSync(); return;
   }
   if(/^fchkver/.test(t.name)){ const c = state.fchk || (state.fchk = {ver:"", res:{}}); c.ver = t.value; save(state); render(); }
 });
 $("program").addEventListener("click", async e=>{
   const fb = e.target.closest("[data-feel]");
   if(fb){ const id = fb.dataset.fid, l = (state.flog || (state.flog = {}))[id] || (state.flog[id] = {});
-    l.feel = l.feel === fb.dataset.feel ? "" : fb.dataset.feel; save(state); render(); updateStrip(); return; }
+    l.feel = l.feel === fb.dataset.feel ? "" : fb.dataset.feel; save(state); render(); updateStrip(); queueSync(); return; }
   const ad = e.target.closest("[data-addrun]"); if(ad){ openAddRun(ad.dataset.addrun); return; }
   const dx = e.target.closest("[data-delx]");
   if(dx){ if(!(await askConfirm("Remove this extra run?", "Remove", "Keep it"))) return;
@@ -1128,7 +1165,7 @@ $("arSave").addEventListener("click", ()=>{
   if(t !== "bike" && km > 0) x.km = Math.round(km*100)/100;
   if(arFeel) x.feel = arFeel;
   ((state.extra || (state.extra = {}))[arKey] || (state.extra[arKey] = [])).push(x);
-  save(state); $("arModal").hidden = true; render(); updateStrip();
+  save(state); $("arModal").hidden = true; render(); updateStrip(); queueSync();
 });
 document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("arModal").hidden) $("arModal").hidden = true; });
 
@@ -1702,6 +1739,28 @@ $("pdf").addEventListener("click", async ()=>{
    last change, so a burst of edits becomes one save.
 */
 let syncTimer = null;
+// One row per athlete for the coach: where they are, how it's going, and the newer inputs.
+function athleteSummary(){
+  if(!lastPlanNow.head) renderPlanNow();
+  const cut = toISO(addDays(new Date(), -14));
+  let hard = 0, last = "";
+  Object.values(state.flog || {}).forEach(l => { if(l.on && l.on >= cut && l.feel === "hard") hard++; if(l.on && l.on > last) last = l.on; });
+  let xmin = 0;
+  Object.values(state.extra || {}).forEach(xs => xs.forEach(x => { if(x.on >= cut){ xmin += Number(x.min)||0; if(x.feel === "hard") hard++; } if(x.on > last) last = x.on; }));
+  Object.values(state.km || {}).forEach(e => { if(e.on && e.on > last) last = e.on; });
+  const ff = state.test1 ? fatigue(parseFloat(state.test1), latest6()) : null;
+  const chk = state.fchk && state.fchk.res ? Object.entries(state.fchk.res).sort((a,b) => b[0]-a[0])[0] : null;
+  const rs = raceSplits();
+  return {
+    race: (state.custom && state.custom.race) || "",
+    where: lastPlanNow.head, status: lastPlanNow.status,
+    runs: Object.values(state.ticks || {}).filter(Boolean).length + Object.values(state.ftick || {}).filter(Boolean).length,
+    last, hard14: hard, extra14: xmin,
+    test1: state.test1 || "", ff: ff && !ff.err ? Math.round(ff.ff*1000)/10 : "", priority: ff && !ff.err ? ff.pri : "",
+    check12: chk ? `${chk[1].m} m (F${chk[0]}, ${chk[1].ver})` : "",
+    goal: rs ? fmtH(rs.fin) : "", fnd: fnd() ? `${fnd().weeks} wks, ${fnd().track === "b" ? "run/walk" : "maintenance"}` : ""
+  };
+}
 function queueSync(){
   if(!state.unlocked || !state.email) return;
   clearTimeout(syncTimer);
@@ -1709,16 +1768,15 @@ function queueSync(){
 }
 async function syncProgress(){
   if(!state.unlocked || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) return;
-  const entries = [];
+  const entries = [], summary = athleteSummary();
   PROGRAM.forEach((s,i)=>{
     const id = "s"+i, done = !!state.ticks[id], e = state.km[id];
     if(!done && !e) return;
     entries.push({id, prog:PROG.key, week:s.w, run:s.run, session:s.work, km:e?e.km:"", on:e?e.on:"", done});
   });
-  if(!entries.length) return;
   try{
     await fetch(SHEET_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body: JSON.stringify({kind:"progress", prog:PROG.key, name:state.name, email:state.email, coach:state.coach, entries})});
+      body: JSON.stringify({kind:"progress", prog:PROG.key, name:state.name, email:state.email, coach:state.coach, entries, summary})});
   }catch(e){ /* offline: the next change tries again */ }
 }
 
