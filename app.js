@@ -384,11 +384,11 @@ function renderProgPick(){
   const head = $("laneHead");
   if(head){ head.classList.toggle("c3", bl.length === 3); head.innerHTML = `<span>Zone</span>` + bl.map(b => `<span>${bl.length === 3 ? "Wks" : "Weeks"} ${b.from}\u2013${b.to}</span>`).join(""); }
   if($("lanes")) $("lanes").classList.toggle("c3", bl.length === 3);
-  if($("cal1")) $("cal1").textContent = `📅 Add test + Weeks 1–${PROG.retest}`;
-  if($("retestLbl")) $("retestLbl").textContent = `Week ${PROG.retest} retest (metres)`;
+  if($("cal1")) $("cal1").textContent = `Add test + Weeks 1–${PROG.retest}`;
+  if($("retestLbl")) $("retestLbl").textContent = `Week ${PROG.retest} retest`;
   if($("retest")) $("retest").placeholder = `After Week ${PROG.retest}`;
   if($("retest2Wrap")) $("retest2Wrap").hidden = !PROG.retest2;
-  if(PROG.retest2){ $("retest2Lbl").textContent = `Week ${PROG.retest2} retest (metres)`; $("retest2").placeholder = `After Week ${PROG.retest2}`; }
+  if(PROG.retest2){ $("retest2Lbl").textContent = `Week ${PROG.retest2} retest`; $("retest2").placeholder = `After Week ${PROG.retest2}`; }
 }
 /* ============================ HEART RATE RECOVERY (optional) ============================
    Go HR = resting + 70% of (peak - resting). On speed runs the athlete rests at
@@ -474,17 +474,15 @@ function renderHr(){
 if(state.unlocked === undefined) state.unlocked = !!state.test;
 
 function renderCoaches(){
-  const box = $("coachPick");
-  box.innerHTML = COACHES.map(c => `<label class="coach"><input type="radio" name="coach" value="${c.handle}" ${state.coach===c.handle?"checked":""}><span>${c.name} <em>${c.handle}</em></span></label>`).join("")
-    + `<button class="btn ghost coachclear" id="coachClear" type="button" ${state.coach?"":"hidden"}>Clear</button>`;
+  const all = [{name:"None", handle:""}, ...COACHES];
+  patchHtml($("coachPick"), `<div class="seg" style="--n:${all.length}">` + all.map((c,i) => `<label><input type="radio" name="coach" value="${c.handle}" ${(state.coach||"")===c.handle?"checked":""} aria-label="${c.handle ? c.name + ", " + c.handle : "No coach"}"><span>${c.name.split(" ")[0]}</span></label>`).join("") + `<i class="th" style="transform:translateX(${Math.max(0, all.findIndex(c => c.handle === (state.coach||"")))*100}%)"></i></div>`);
 }
 
 function applyLock(){
   const locked = !state.unlocked;
   document.body.classList.toggle("locked", locked);
-  $("sendTitle").textContent = locked ? "Unlock your program" : "Send results to your coach";
+  $("sendTitle").textContent = locked ? "Unlock your program" : "Your coach";
   setSend("idle");
-  if(locked) $("sendBox").open = true;
 }
 
 /* ============================ TEST BLOCKS ============================
@@ -574,11 +572,13 @@ function raceSplits(){
   const mid = sp.slice(1,7);
   return {sp, total, fin, avg: total/8, mid: mid.reduce((a,b) => a+b, 0)/6, est};
 }
+const goalText = sec => `${Math.floor(sec/3600) ? Math.floor(sec/3600) + " h " : ""}${String(Math.round(sec%3600/60)).padStart(2,"0")} min`;
 function renderRace(){
   const out = $("raceOut"); if(!out) return;
   const r = state.race, fin = parseDur(r.fin, true), runIn = parseDur(r.run, false);
   $("raceRunWrap").hidden = r.exp !== "exp";
-  if(!(fin > 1800 && fin < 4*3600)){ out.innerHTML = `<p class="ffempty">${r.fin ? "Enter your goal as h:mm, e.g. 1:15." : "Enter a goal finish time to get a target for each 1 km run."}</p>`; $("raceSum").textContent = "Goal time \u2192 a target for each run"; return; }
+  if(!(fin > 1800 && fin < 4*3600)){ out.innerHTML = `<p class="ffempty">${r.fin ? "Pick a goal between 31 minutes and 3 h 59 min." : "Pick a goal finish time to get a target for each 1 km run."}</p>`; $("raceSum").textContent = "Pick a goal time to get a target for each run"; $("racePanel").classList.add("noprint"); return; }
+  $("racePanel").classList.remove("noprint");
   const est = !(r.exp === "exp" && runIn > 900 && runIn < fin);
   const total = est ? fin*RUN_SHARE[r.sex] : runIn;
   const sh = SPLIT_SHARE[r.exp === "exp" ? "exp" : "first"][r.sex];
@@ -596,7 +596,7 @@ function renderRace(){
     <p class="racesum">Running total <b>${fmtH(total)}</b>${est ? " (estimated: about " + Math.round(RUN_SHARE[r.sex]*100) + "% of finish time)" : ""} \u00b7 average <b>${fmt(avg)} /km</b> \u00b7 runs 2\u20137 at <b>${per100}</b> per 100 m</p>
     ${check}
     <p class="hint">Run 1 is quicker because you're fresh. Don't bank time there. Run 8 is slowest because it follows the lunges. Splits are 1 km run times, not including the Roxzone.</p>`;
-  $("raceSum").textContent = `Goal ${fmtH(fin)} \u00b7 average ${fmt(avg)} /km`;
+  $("raceSum").textContent = `Goal ${goalText(fin)} \u00b7 average ${fmt(avg)} /km`;
 }
 
 /* ============================ CUSTOM PLAN SETUP ============================ */
@@ -647,10 +647,18 @@ function previewCustom(){
 }
 
 function progName(p){ return p.custom ? `${p.weeks}-week custom plan` : `${p.weeks}-week program`; }
+const SHARE_ICON = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7.500l4-4 4 4M8 11H6.500A1.500 1.500 0 005 12.500v7A1.500 1.500 0 006.500 21h11a1.500 1.500 0 001.500-1.500v-7a1.500 1.500 0 00-1.500-1.500H16"/></svg>`;
 /* ============================ SCREEN: tabs, week picker, message ============================
    One page, one set of saved data. Tabs only change what shows on screen: every week stays in
    the page, so printing still gets the whole plan. */
 const calm = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+/* Appearance: auto follows the phone. Saved with everything else; index.html applies it before the page draws. */
+function applyTheme(){
+  const t = state.theme === "light" || state.theme === "dark" ? state.theme : "auto", root = document.documentElement;
+  if(t === "auto") delete root.dataset.theme; else root.dataset.theme = t;
+  document.querySelectorAll('input[name="theme"]').forEach(r => { r.checked = r.value === t; });
+  $("themeHint").textContent = {auto:"Follows your phone\u2019s setting.", light:"Always light.", dark:"Always dark."}[t];
+}
 const PANELS = ["week","paces","prog"];
 let viewWeek = "";      // id of the week on screen: "wk8", "wk0" (test) or "wkf3" (Foundation)
 
@@ -727,22 +735,21 @@ function setTab(tab, focus){
   paintTabs();
   if(!focus) return;
   if(focus === "plan"){ customOpen = true; renderProgPick(); }
-  if(focus === "raceBox") $("raceBox").open = true;
   const el = focus === "plan" ? $("progPick") : $(focus); if(!el) return;
   el.scrollIntoView({behavior: "auto", block: el.tagName === "INPUT" ? "center" : "start"});
   if(el.tagName === "INPUT") el.focus({preventScroll:true});
 }
 function paintTabs(){
-  const tab = document.body.dataset.tab, open = !$("moreSheet").hidden, i = open || PANELS.indexOf(tab) < 0 ? 3 : PANELS.indexOf(tab);
+  const tab = document.body.dataset.tab, open = !$("moreSheet").hidden, i = open ? 3 : tab === "race" ? 1 : PANELS.indexOf(tab) < 0 ? 3 : PANELS.indexOf(tab);
   $("tabPill").style.transform = `translateX(${i*100}%)`;
-  document.querySelectorAll(".tabbar [data-tab]").forEach(b => { if(b.dataset.tab === tab) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
+  document.querySelectorAll(".tabbar [data-tab]").forEach(b => { if(b.dataset.tab === tab || (tab === "race" && b.dataset.tab === "paces")) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   $("moreBtn").setAttribute("aria-expanded", open);
 }
 function openMore(){
   $("clearAsk").hidden = true; $("reset").setAttribute("aria-expanded", "false");
   $("mInstall").hidden = $("install").hidden;
   hideToast(); $("moreSheet").hidden = false; paintTabs();
-  $("mSend").focus({preventScroll:true});
+  $("moreSheet").querySelector(".sheet").scrollTop = 0; $("moreDone").focus({preventScroll:true});
 }
 function closeMore(){ if($("moreSheet").hidden) return; $("moreSheet").hidden = true; paintTabs(); }
 
@@ -845,7 +852,7 @@ function render(){
       const src = srcForWeek(s.w);
       const isNow = s.w > 0 && s.w === pwNow;
       html += `<section class="week${isNow?" now":""}${viewWeek==="wk"+s.w?" sel":""}" id="wk${s.w}"><h2>${s.w===0?"Before you start":"Week "+s.w}<span class="phase">${s.w===0?"":PHASES[s.w]}</span>${isNow ? `<span class="nowtag">This week</span>` : ""}<span class="wpct" title="${wk[s.w].d} of ${wk[s.w].n} done">${Math.round(wk[s.w].d/wk[s.w].n*100)}%</span><span class="src">${src}</span></h2>`;
-      if(s.w===0) html += `<a class="btn ghost trackbtn noprint" id="trackLink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=running+track+near+me">\ud83d\udccd Find a running track near me</a>`;
+      if(s.w===0) html += `<a class="btn ghost trackbtn noprint" id="trackLink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=running+track+near+me">Find a running track near me</a>`;
     }
     const id = "s"+i, checked = !!state.ticks[id];
     const logged = !!(state.km[id] && state.km[id].km > 0);
@@ -878,19 +885,18 @@ function render(){
       <label class="what" for="${id}"><div class="run">${esc(runLabel(s))}</div><div class="title">${esc(s.title)}</div>
         <div class="work">${s.stridesAfter ? esc(s.work).replace(" + ", "<br>+ ") : esc(s.work)}</div></label>
       <div class="pace">${paceHtml}</div>
-      ${spec || sx.note || opts ? `<div class="info">${spec?`<div class="spec">${spec}</div>`:""}${sx.note?`<div class="note">${esc(sx.note)}</div>`:""}${opts}</div>` : ""}
+      ${spec || sx.note ? `<div class="info">${spec?`<div class="spec">${spec}</div>`:""}${sx.note?`<div class="note">${esc(sx.note)}</div>`:""}</div>` : ""}
       ${tf ? `<button type="button" class="btn golog" data-tab="setup" data-focus="${tf}">${state[tf] ? `Change my distance (${esc(state[tf])} m)` : "Enter my distance"}</button>` : ""}
       ${WATCH_OK(s) ? `<div class="watbox"><button class="wat" type="button" data-wat="${i}">\u231a Add to watch (test)</button><span class="watmsg" role="status"></span><details class="howto"><summary>How to put it on your Garmin</summary><ul>${WATCH_GUIDE.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details></div>` : ""}
-      ${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
       ${checked ? `<div class="mini">${logged ? `<span class="minikm">${km2(state.km[id].km)} km</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
-      ${s.test ? "" : `<details class="logbox" id="log${i}" ${logged?"open":""}>
+      ${s.test ? "" : `<div class="acts"><details class="logbox" id="log${i}" ${logged?"open":""}>
         <summary>${logged ? `<span class="logged">✓ ${km2(state.km[id].km)} km logged</span>` : "Log run"}</summary>
-        <div class="logrow">
+        <div class="logrow"><span>Distance</span>
           <input type="number" step="0.01" min="0" max="80" inputmode="decimal" data-km="${id}" value="${logged ? km2(state.km[id].km) : ""}" placeholder="${planned ? km2(planned) : "0.00"}" aria-label="Distance in km">
-          <span class="unit">km${planned ? "" : " (optional for time-based runs)"}</span>
-          <button class="sh sh-below" type="button" data-i="${i}" aria-label="Share this session">⬆ Share</button>
+          <span class="unit">km</span>
+          <button class="sh sh-below" type="button" data-i="${i}" aria-label="Share this session">${SHARE_ICON}</button>
         </div>
-      </details>`}</div>`;
+      </details>${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${opts}</div>`}</div>`;
   });
   html += bonusHtml(cur, hr) + extrasHtml("w"+cur, cur) + "</section>";
   html = fndHtml(hr) + html;
@@ -922,13 +928,13 @@ function bonusHtml(w, hr){
       <div class="pace">${paceHtml}</div>
       <div class="info"><div class="note">${esc(s.note)}</div></div>
       ${checked ? `<div class="mini">${logged ? `<span class="minikm">${km2(state.km[id].km)} km</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
-      <details class="logbox" ${logged?"open":""}>
+      <div class="acts"><details class="logbox" ${logged?"open":""}>
         <summary>${logged ? `<span class="logged">\u2713 ${km2(state.km[id].km)} km logged</span>` : "Log run"}</summary>
-        <div class="logrow">
+        <div class="logrow"><span>Distance</span>
           <input type="number" step="0.01" min="0" max="80" inputmode="decimal" data-km="${id}" value="${logged ? km2(state.km[id].km) : ""}" placeholder="0.00" aria-label="Distance in km">
-          <span class="unit">km (optional)</span>
+          <span class="unit">km</span>
         </div>
-      </details></div>`;
+      </details></div></div>`;
 }
 
 /* ============================ FOUNDATION PHASE ============================
@@ -1046,14 +1052,13 @@ function fndHtml(hr){
           <div class="work">${s.stridesAfter ? esc(s.work).replace(" + ", "<br>+ ") : esc(s.work)}</div></label>
         <div class="pace">${s.check ? "" : paceHtml}</div>
         <div class="info"><div class="note why"><b>Why:</b> ${esc(s.why)}</div></div>
-        ${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
         ${checked ? `<div class="mini">${lg.min ? `<span class="minikm">${lg.min} min${lg.feel ? " · " + FEELS.find(x => x[0]===lg.feel)[1] : ""}</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
-        ${s.check ? fndCheckHtml(s) : `<details class="logbox" ${lg.min ? "open" : ""}>
+        ${s.check ? fndCheckHtml(s) : `<div class="acts"><details class="logbox" ${lg.min ? "open" : ""}>
           <summary>${lg.min ? `<span class="logged">✓ ${lg.min} min logged</span>` : "Log run"}</summary>
-          <div class="logrow"><input type="number" min="1" max="300" inputmode="numeric" data-fmin="${id}" value="${lg.min || ""}" placeholder="min" aria-label="Minutes"><span class="unit">minutes</span></div>
-          ${b ? `<div class="logrow"><input type="number" min="0" max="300" inputmode="numeric" data-fns="${id}" value="${lg.ns || ""}" placeholder="min" aria-label="Longest non-stop run in minutes"><span class="unit">longest non-stop run (min)</span></div>` : ""}
+          <div class="logrow"><span>Time</span><input type="number" min="1" max="300" inputmode="numeric" data-fmin="${id}" value="${lg.min || ""}" placeholder="0" aria-label="Minutes"><span class="unit">min</span></div>
+          ${b ? `<div class="logrow"><span>Longest non-stop run</span><input type="number" min="0" max="300" inputmode="numeric" data-fns="${id}" value="${lg.ns || ""}" placeholder="0" aria-label="Longest non-stop run in minutes"><span class="unit">min</span></div>` : ""}
           <div class="feelrow" role="group" aria-label="How did it feel?"><span class="unit">How did it feel?</span>${FEELS.map(([v,l]) => `<button type="button" class="feel${lg.feel===v?" on":""}" data-feel="${v}" data-fid="${id}" aria-pressed="${lg.feel===v}">${l}</button>`).join("")}</div>
-        </details>`}</div>`;
+        </details>${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}</div>`}</div>`;
     });
     if(k === f.weeks) html += `<p class="fndlast">Run 3 this week is your <b>6-minute test</b>. Tick it under Test. It sets your paces for the race block.</p><button type="button" class="btn ghost" data-week="wk0">Go to the test</button>`;
     html += extrasHtml("f"+k, null) + `</section>`;
@@ -1076,7 +1081,7 @@ function extrasHtml(key, w){
   return `<div class="extras">
     ${xs.map((x,j) => `<div class="xrow"><span><b>Extra · ${esc(XTYPES[x.t] || x.t)}</b><br><small>${x.min} min${x.km ? " · " + km2(x.km) + " km" : ""}${x.feel ? " · " + FEELS.find(f => f[0]===x.feel)[1] : ""}</small></span><button type="button" class="more" data-delx="${key}" data-j="${j}" aria-label="Remove this extra">Remove</button></div>`).join("")}
     ${warn ? `<p class="xwarn">${warn}</p>` : ""}
-    <button type="button" class="btn ghost addrun" data-addrun="${key}">+ Add a run</button>
+    <button type="button" class="btn addrun" data-addrun="${key}">Add a run</button>
   </div>`;
 }
 let arKey = "", arFeel = "";
@@ -1194,11 +1199,32 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); renderHr(); render(); updateSummaries(); });
 });
-$("raceFin").value = state.race.fin || ""; $("raceRun").value = state.race.run || "";
-$("raceSex").value = state.race.sex || "f"; $("raceExp").value = state.race.exp || "first";
-[["raceFin","fin"],["raceRun","run"],["raceSex","sex"],["raceExp","exp"]].forEach(([id,k])=>{
-  $(id).addEventListener(id.startsWith("raceS") || id === "raceExp" ? "change" : "input", e=>{ state.race[k] = e.target.value.trim(); save(state); renderRace(); render(); queueSync(); });
-});
+/* Goal and last-race times come from pickers: the iPhone number pad has no colon, so a typed time could never be right.
+   Still saved as "h:mm" and "mm:ss". A goal typed earlier without the colon (115) is read as 1:15. */
+if(/^[0-3][0-5]\d$/.test(state.race.fin || "")){ state.race.fin = state.race.fin[0] + ":" + state.race.fin.slice(1); save(state); }
+if(/^\d\d[0-5]\d$/.test(state.race.run || "")){ state.race.run = state.race.run.slice(0,2) + ":" + state.race.run.slice(2); save(state); }
+(function(){
+  const f = parseDur(state.race.fin, true), r = parseDur(state.race.run, false);
+  if(f > 0 && f < 4*3600){ $("raceH").value = String(Math.floor(f/3600)); $("raceM").value = String(Math.floor(f%3600/60)); }
+  if(r > 0){ $("raceRM").value = String(Math.floor(r/60)); $("raceRS").value = String(Math.round(r%60)); }
+  document.querySelectorAll('input[name="raceSex"]').forEach(x => { x.checked = x.value === (state.race.sex || "f"); });
+  $("raceExp").checked = state.race.exp === "exp";
+})();
+function raceChanged(e){
+  // choosing the blank in either half of a time clears that time
+  if(e.target.value === "" && /^race[HM]$/.test(e.target.id)) $("raceH").value = $("raceM").value = "";
+  if(e.target.value === "" && /^raceR[MS]$/.test(e.target.id)) $("raceRM").value = $("raceRS").value = "";
+  const two = v => String(v || 0).padStart(2,"0"), h = $("raceH").value, m = $("raceM").value, rm = $("raceRM").value;
+  if(h !== "" && m === "") $("raceM").value = "0";
+  state.race.fin = h === "" && m === "" ? "" : `${h || 0}:${two(m)}`;
+  if(h === "" && m !== "") $("raceH").value = "0";
+  if(rm !== "" && $("raceRS").value === "") $("raceRS").value = "0";
+  state.race.run = rm === "" ? "" : `${rm}:${two($("raceRS").value)}`;
+  state.race.sex = (document.querySelector('input[name="raceSex"]:checked') || {}).value || "f";
+  state.race.exp = $("raceExp").checked ? "exp" : "first";
+  save(state); render(); queueSync();
+}
+$("racePanel").addEventListener("change", raceChanged);
 $("hrDevices").addEventListener("click", e=>{
   const d = e.target.dataset && e.target.dataset.dev; if(!d) return;
   document.querySelectorAll("#hrDevices button").forEach(b=>{ const on = b.dataset.dev===d; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -1246,11 +1272,6 @@ $("coachPick").addEventListener("change", e=>{
   if(e.target.name !== "coach") return;
   state.coach = e.target.value; save(state); renderCoaches(); queueSync();
 });
-$("coachPick").addEventListener("click", e=>{
-  if(e.target.id !== "coachClear") return;
-  state.coach = ""; save(state); renderCoaches(); queueSync();
-});
-
 /* Clears every tick, log, check and added run for this plan (Foundation included). Plan, details and
    test results stay. A backup is offered first, and Undo puts everything back. */
 const CLEARS = ["ticks","km","ftick","flog","fchk","extra"];
@@ -1446,7 +1467,7 @@ function updateStrip(){
   $("wkPrev").disabled = weekOffset <= min;
   $("wkNext").disabled = weekOffset >= 0;
   $("wkRuns").innerHTML = p.list.length
-    ? p.list.map(r => `<div class="wkrun"><span><span class="wkw">${r.s.w===0?"Before you start":"Week "+r.s.w} \u00b7 ${esc(r.s.run === "Extra" ? "Extra" : runLabel(r.s))} \u00b7 ${esc(r.s.title)}</span>${esc(r.s.work)}</span><span class="wkkm">${km2(r.km)} km</span>${r.i == null ? "" : `<button type="button" data-share="${r.i}" aria-label="Share this run">\u2b06 Share</button>`}</div>`).join("")
+    ? p.list.map(r => `<div class="wkrun"><span><span class="wkw">${r.s.w===0?"Before you start":"Week "+r.s.w} \u00b7 ${esc(r.s.run === "Extra" ? "Extra" : runLabel(r.s))} \u00b7 ${esc(r.s.title)}</span>${esc(r.s.work)}</span><span class="wkkm">${km2(r.km)} km</span>${r.i == null ? "" : `<button type="button" data-share="${r.i}" aria-label="Share this run">${SHARE_ICON}</button>`}</div>`).join("")
     : `<p class="wkempty">${weekOffset===0 ? "No distances logged yet this week." : "No distances logged that week."}</p>`;
 }
 
@@ -1941,12 +1962,12 @@ function athleteSummary(){
   };
 }
 function queueSync(){
-  if(!state.unlocked || !state.email) return;
+  if(!state.unlocked || !state.email || state.share === false) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncProgress, 3000);
 }
 async function syncProgress(){
-  if(!state.unlocked || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) return;
+  if(!state.unlocked || state.share === false || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) return;
   const entries = [], summary = athleteSummary();
   PROGRAM.forEach((s,i)=>{
     const id = "s"+i, done = !!state.ticks[id], e = state.km[id];
@@ -1970,7 +1991,7 @@ function setSend(mode){
   clearTimeout(sendTimer);
   const label = mode === "busy" ? (state.unlocked ? "Sending…" : "Unlocking…") : mode === "sent" ? "Sent to your coach" : state.unlocked ? "Send results to coach" : "Unlock my program";
   ["send","mSend"].forEach(id => { const b = $(id); b.classList.toggle("busy", mode === "busy"); b.classList.toggle("sent", mode === "sent");
-    b.setAttribute("aria-disabled", mode === "busy"); b.querySelector("span").textContent = label; });
+    b.setAttribute("aria-disabled", mode === "busy"); b.querySelector(".lbl").textContent = label; });
   if(mode === "sent") sendTimer = setTimeout(()=> setSend("idle"), 4000);
 }
 let sending = false;
@@ -1981,7 +2002,7 @@ async function sendResults(fromMore){
   const say = (msg, ok) => { st.textContent = msg; st.className = "status " + (ok ? "ok" : "bad"); ms.textContent = msg; };
   // Something missing: take them to the field that needs it.
   const need = (msg, id) => {
-    if(fromMore || !state.unlocked){ setTab("setup"); $("sendBox").open = true; }
+    if(fromMore || !state.unlocked) setTab("setup");
     say(msg, false); updateSummaries();
     const el = $(id); el.scrollIntoView({block:"center"}); el.focus({preventScroll:true});
     toast(msg);
@@ -1990,7 +2011,7 @@ async function sendResults(fromMore){
   if(!state.name) return need("Add your name first.", "name");
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) return need("Enter a valid email.", "email");
   if(!valid(t)) return need("Enter your 6-min test distance first.", "test");
-  if(!$("consent").checked) return need("Tick the box to agree to sharing.", "consent");
+  if(!$("consent").checked) return need("Turn on sharing with your coach first.", "consent");
   // Race date typed but the plan not built yet: build it, so the right plan is unlocked and sent.
   if(!hasPlan() && $("raceDate").value && !customFromRace($("raceDate").value).err && !(await buildPlan(true))) return;
   const dists = [t]; if(valid(r) && r!==t) dists.push(r);
@@ -2011,7 +2032,12 @@ async function sendResults(fromMore){
 }
 $("send").addEventListener("click", ()=> sendResults(false));
 $("mSend").addEventListener("click", ()=> sendResults(true));
-$("consent").checked = !!state.sent;   // they already agreed when they first sent
+// The switch is remembered. Off means nothing is sent, including the automatic progress updates.
+$("consent").checked = state.share === undefined ? !!state.sent : !!state.share;
+$("consent").addEventListener("change", e=>{
+  state.share = e.target.checked; save(state);
+  if(state.share) queueSync(); else clearTimeout(syncTimer);
+});
 
 /* ============================ CALENDAR (.ics) ============================ */
 const DAY_NAMES = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];   // index 0 = Monday
@@ -2122,7 +2148,7 @@ function downloadICS(filename, text){
 
 function updateSummaries(){
   const nm = (state.name||"").trim();
-  $("youSum").textContent = [nm, state.test ? state.test+" m test" : ""].filter(Boolean).join(" \u00b7 ") || "Add your name and 6-min test result";
+
   const gz = goNumber();
   const ffv = state.test1 ? fatigue(parseFloat(state.test1), latest6()) : null;
   $("speedSum").textContent = "Target pace per km for each zone" + (gz ? ` \u00b7 go HR ${gz} bpm` : "") + (ffv && !ffv.err ? ` \u00b7 priority: ${ffv.pri.toLowerCase()}` : "");
@@ -2140,7 +2166,7 @@ function calReady(){
 function updateCalHints(){
   const hasT = valid(parseFloat(state.test)), hasR = valid(parseFloat(state.retest));
   const rng = `Weeks ${PROG.retest+1}–${PROG.weeks}`;
-  $("cal2").textContent = `📅 Add ${rng} (${hasR ? "retest" : "current"} paces)`;
+  $("cal2").textContent = `Add ${rng} (${hasR ? "retest" : "current"} paces)`;
   $("cal2").title = hasR ? `Uses your Week ${PROG.retest} retest` : "No retest entered, so your first test paces are used";
   if(!$("calMsg").dataset.sticky) $("calMsg").textContent = !hasT ? "Tip: enter your 6-min test first so paces are included in your calendar." : "";
 }
@@ -2296,6 +2322,17 @@ document.addEventListener("click", e=>{
   setTab(t.dataset.tab, t.dataset.focus);
 });
 $("moreBtn").addEventListener("click", ()=>{ if($("moreSheet").hidden) openMore(); else closeMore(); });
+$("moreDone").addEventListener("click", closeMore);
+document.querySelectorAll('input[name="theme"]').forEach(r => r.addEventListener("change", ()=>{ state.theme = r.value; save(state); applyTheme(); }));
+applyTheme();
+// Drag the top of the sheet down to close it.
+(function(){
+  const head = $("sheetHead"), sheet = head.parentNode; let y0 = null, dy = 0;
+  head.addEventListener("pointerdown", e=>{ if(e.target.closest("button")) return; y0 = e.clientY; dy = 0; sheet.classList.remove("dragged"); head.setPointerCapture(e.pointerId); });
+  head.addEventListener("pointermove", e=>{ if(y0 == null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
+  const end = ()=>{ if(y0 == null) return; y0 = null; if(dy > 90) closeMore(); else sheet.classList.add("dragged"); sheet.style.transform = ""; };
+  head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
+})();
 $("moreSheet").addEventListener("click", e=>{ if(e.target === $("moreSheet")) closeMore(); });
 $("mShare").addEventListener("click", ()=>{ closeMore(); $("shProg").click(); });
 $("toastUndo").addEventListener("click", ()=>{ const f = toastUndo; hideToast(); if(f) f(); });
@@ -2351,7 +2388,7 @@ showRunFromHash();
   }
   if(isIOS){
     box.hidden = false;
-    btn.addEventListener("click", ()=> showHelp(`<b>Add to your iPhone Home Screen:</b><ol><li>Tap the <b>Share</b> button <b>⬆️</b> (bottom of Safari)</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li></ol><small>Do this before entering your details. Your iPhone keeps the app’s data separate from Safari.</small>`));
+    btn.addEventListener("click", ()=> showHelp(`<b>Add to your iPhone Home Screen:</b><ol><li>Tap the <b>Share</b> button ${SHARE_ICON} (bottom of Safari)</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li></ol><small>Do this before entering your details. Your iPhone keeps the app’s data separate from Safari.</small>`));
   }
   window.addEventListener("beforeinstallprompt", e=>{
     e.preventDefault(); deferred = e; box.hidden = false;
