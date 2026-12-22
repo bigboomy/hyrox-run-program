@@ -41,6 +41,7 @@
   --go:#C99BE0; --go-bg:#2E1F38;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Barlow",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 .wrap{max-width:760px;margin:0 auto;padding:28px 18px 64px}
@@ -133,6 +134,12 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .sess .pace b{display:block;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.35rem;line-height:1}
 .sess .pace span{font-size:.94rem;color:var(--muted)}
 .sess.opt .work,.sess.opt .title{color:var(--muted)}
+.sess.bonus{border:1px dashed var(--hr);border-radius:8px;padding:10px 8px;margin:6px 0;background:var(--hr-bg)}
+.sess.bonus .run{color:var(--hr);font-weight:600}
+.sess.bonus.blocked{background:transparent;border-color:var(--rule);opacity:.8}
+.sess.bonus.blocked .block{font-size:1.1rem;text-align:center;padding-top:2px}
+.sess.bonus.blocked .run{color:var(--muted)}
+.sess.bonus.min{padding:5.5px 8px}
 .sess.test{background:var(--soft);border-radius:8px;padding:10px 8px;border-bottom:0;margin:4px 0}
 .sess.done .work,.sess.done .title{text-decoration:line-through;text-decoration-thickness:2px;opacity:.6}
 .sess.min{padding:5.5px 0;align-items:center}
@@ -257,9 +264,80 @@ body:not(.locked) .lockmsg{display:none}
 .logrow input:focus{border-color:var(--brand);outline:none}
 .logrow .unit{font-size:.85rem;color:var(--muted)}
 .logged{color:var(--done);font-weight:600}
+.planbtn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;border:1px solid var(--rule);border-radius:10px;background:var(--soft);padding:12px 14px;cursor:pointer;color:var(--ink)}
+.planbtn .pl-t{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.35rem;line-height:1.1}
+.planbtn .pl-c{align-self:center;color:var(--lt);font-weight:600;font-size:.9rem;white-space:nowrap}
+.planbtn .pl-s{grid-column:1/-1;font-size:.85rem;color:var(--muted)}
+.planbtn[aria-expanded="true"]{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.planbtn[aria-expanded="true"]+.custombox{margin-top:-1px;border-top-left-radius:0;border-top-right-radius:0}
+.sess .pace .rpe{display:block;font-size:.75rem}
+.opt{font-family:"Barlow",Arial,sans-serif;font-size:.75rem;font-weight:500;color:var(--muted)}
+.t1hint{margin:0;align-self:center}
+.ffbox{border-top:1px dashed var(--rule);padding-top:10px;margin-top:6px}
+.ffbox p{margin:6px 0 0;font-size:.9rem}
+.ffbox .ffempty,#raceOut .ffempty{color:var(--muted);margin:0;font-size:.88rem}
+.ffrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ffrow small{font-size:.72rem;color:var(--muted)}
+.inputs.racein{margin-bottom:10px}
+.racein select{background:var(--bg);color:inherit;border:2px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:1.05rem;width:100%;min-height:48px}
+.racegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.racegrid>div{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:6px 8px;min-width:0}
+.racegrid b{display:block;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.35rem;line-height:1.1}
+.racegrid small{display:block;font-size:.7rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.racesum{font-size:.9rem;margin:10px 0 4px}
+.raceck{font-size:.9rem;margin:4px 0;padding:8px 10px;border-radius:8px;background:var(--bg)}
+.raceck.ok{background:var(--hr-bg)} .raceck.bad{background:var(--vo2-bg)}
+#raceBox{margin-top:12px}
+.plannow{border-bottom:1px dashed var(--rule);padding-bottom:10px;margin-bottom:10px}
+.plannow .pn-head{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.3rem;line-height:1.1}
+.plannow p{margin:4px 0 0;font-size:.9rem}
+.plannow .pn-status{color:var(--lt);font-weight:600}
+.plannow .pn-status.ok{color:var(--done)}
+.plannow .pn-ms{color:var(--muted)}
+.plannow .pn-ms .hrk{margin-right:6px}
+.plannow .pn-go{margin-top:8px;padding:8px 12px;font-size:.9rem}
+.week.now>h2{border-bottom-color:var(--brand)}
+.nowtag{font-family:"Barlow",Arial,sans-serif;font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--brand);color:var(--on-brand);border-radius:4px;padding:2px 7px;align-self:center}
+.fndhead h2{margin:26px 0 2px;font-size:1.9rem;font-weight:800;color:var(--hr)}
+.fndhead p{margin:0;color:var(--muted);font-size:.9rem}
+.week.fnd>h2 .phase{color:var(--hr)}
+.fndmeta{margin:0 0 4px;font-size:.85rem;color:var(--muted)}
+.fndstr{margin:0 0 6px;font-size:.85rem;background:var(--hr-bg);border-radius:8px;padding:6px 10px}
+.fndlast{font-size:.9rem;background:var(--lt-bg);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.note.why b{color:var(--hr)}
+.feelrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.feelrow .unit{width:100%;font-size:.85rem;color:var(--muted)}
+.feel{min-height:40px;min-width:64px;border:2px solid var(--rule);border-radius:8px;background:var(--bg);font-weight:600;cursor:pointer;padding:4px 12px}
+.feel.on{border-color:var(--hr);background:var(--hr-bg);color:var(--hr)}
+.fchk{grid-column:1/-1;margin-top:8px;display:grid;gap:8px}
+.fchk fieldset{border:0;margin:0;padding:0;display:grid;gap:6px}
+.fchk legend{font-size:.85rem;color:var(--muted);padding:0 0 4px}
+.fchk label,.artype label{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:2px solid var(--rule);border-radius:8px;background:var(--bg);font-size:.9rem;cursor:pointer}
+.fchk label:has(input:checked),.artype label:has(input:checked){border-color:var(--hr)}
+.fchk input[type=radio],.artype input[type=radio]{width:18px;height:18px;margin:2px 0 0;accent-color:var(--hr);flex:none}
+.fchk small,.artype small{color:var(--muted)}
+.fchk .fchkin{display:flex;flex-direction:column;gap:4px;border:0;padding:0;background:transparent;font-size:.85rem;color:var(--muted)}
+.fchk .fchkin input{width:160px;background:var(--soft);border:2px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:1.3rem;font-weight:700;font-family:"Barlow Condensed",Arial,sans-serif;color:var(--ink)}
+.fchkres{margin:0;font-weight:700;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.2rem}
+.fchkres.up{color:var(--done)}
+.extras{margin:8px 0 4px;display:grid;gap:6px}
+.xrow{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px dashed var(--hr);background:var(--hr-bg);border-radius:8px;padding:6px 10px;font-size:.9rem}
+.xrow small{color:var(--muted)}
+.xwarn{margin:0;font-size:.85rem;color:var(--lt);font-weight:600}
+.addrun{justify-self:start;padding:8px 14px;font-size:.9rem;border-style:dashed}
+.fndq{border:0;margin:0;padding:0}
+.fndq legend{font-size:.85rem;color:var(--muted);padding:0 0 6px}
+.fndopts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.fndopts label{display:flex;flex-direction:row;align-items:center;gap:8px;border:2px solid var(--rule);border-radius:8px;padding:10px 12px;background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.fndopts label:has(input:checked){border-color:var(--brand)}
+.fndopts input{width:18px;height:18px;accent-color:var(--brand)}
+.artype{border:0;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.artype legend{font-size:.85rem;color:var(--muted);padding:0 0 6px}
+.inputs.arin{margin:8px 0}
+.arrules{margin:8px 0;padding-left:18px}
 .progsel{margin:0 0 18px}
 .progsel h2{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.15rem;letter-spacing:.02em;text-transform:uppercase;margin:0 0 8px}
-#progPick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#progPick{display:block}
 #progPick .pg{white-space:nowrap;font-family:"Barlow Condensed",Arial,sans-serif;font-weight:700;font-size:clamp(.95rem,4.3vw,1.15rem);letter-spacing:.02em;padding:9px 4px;min-height:44px;line-height:1.1;text-align:center;border:1px solid var(--rule);border-radius:999px;background:transparent;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #progPick .pg.on{background:var(--brand);border-color:var(--brand);color:#141414}
 #progPick .pg:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -353,7 +431,7 @@ footer .small{margin:0}
     <h1 id="title">HYROX Running Program</h1>
     <img src="logo-gold.png" alt="@boomwilliams" width="48" height="77" onerror="this.remove()">
   </div>
-  <p class="lede">Enter your 6-minute test distance, pick your program length, and every session gets its target pace. Your entries and ticks stay saved on this device.</p>
+  <p class="lede">Enter your race date and 6-minute test distance, and every session gets its target pace. Your entries and ticks stay saved on this device.</p>
   <p class="printhead" id="printhead"></p>
   <div class="install" id="install" hidden>
     <button class="btn" id="installBtn" type="button">📲 Add to Home Screen</button>
@@ -388,7 +466,7 @@ footer .small{margin:0}
       <label><input type="radio" name="maf" value="5"><span>Training for more than 2 years with none of the issues above, and progressing without injury</span><b>+5</b></label>
     </fieldset>
     </details>
-    <p class="mafnote" id="mafNote" hidden>Age 16 and under: your Zone 2 ceiling is set at 165 bpm.</p>
+    <p class="mafnote" id="mafNote" hidden>Age 16 and under: your Zone 2 range is set at 160–170 bpm.</p>
     <div class="row2">
       <label class="big">6-min test (metres)
         <input id="test" type="number" inputmode="numeric" min="600" max="2600" placeholder="e.g. 1490">
@@ -402,6 +480,13 @@ footer .small{margin:0}
         <input id="retest2" type="number" inputmode="numeric" min="600" max="2600" placeholder="After Week 11">
         <span class="err" id="retest2Err"></span>
       </label>
+    </div>
+    <div class="row2">
+      <label class="big">1-min test (metres) <small class="opt">optional</small>
+        <input id="test1" type="number" inputmode="numeric" min="150" max="600" placeholder="e.g. 350">
+        <span class="err" id="test1Err"></span>
+      </label>
+      <p class="hint t1hint">Run as far as you can in 1 minute, on a different day from your 6-min test but in the same week. With both, the app shows whether speed or endurance should be your priority.</p>
     </div>
   </section>
 
@@ -427,7 +512,8 @@ footer .small{margin:0}
       <summary><span class="sum-t">🏃 Your run speeds</span><span class="sum-s" id="speedSum"></span></summary>
     <div class="lanehead" id="laneHead"><span>Zone</span><span>Weeks 1–4</span><span>Weeks 5–14</span></div>
     <div class="lanes" id="lanes"></div>
-    <p class="hint">Target pace per km, with the fast–slow range (±5% of speed) underneath. Zone 2 runs use heart rate (Maffetone MAF): 180 − age, adjusted for your training history. Stay at or below the top number.</p>
+    <p class="hint">Target pace per km, with the fast–slow range (±5% of speed) underneath. Zone 2 runs use heart rate (Maffetone MAF): 180 − age, adjusted for your training history. Your Zone 2 range is that number ± 5. If you go over the top, walk until you're back at the bottom, then run again. RPE is effort out of 10.</p>
+    <div class="ffbox" id="ffOut"></div>
     <details class="fold hrbox" id="hrBox">
       <summary><span class="sum-t">❤️ Heart rate recovery (optional)</span><span class="sum-s" id="hrCur"></span></summary>
       <p class="hrintro">Enter both numbers to get your go HR. Leave blank to use timed rests. These numbers stay on this device.</p>
@@ -475,6 +561,7 @@ footer .small{margin:0}
   </div>
 
   <section class="strip" id="strip" aria-label="Your progress">
+    <div class="plannow" id="planNow" hidden></div>
     <button class="shp" id="shProg" type="button">⬆ Share</button>
     <div class="nums" id="stripNums"></div>
     <div class="trackrow"><div class="track"><div class="fill" id="stripFill" style="width:0%"></div></div><span class="tpct" id="stripPct">0%</span></div>
@@ -518,18 +605,22 @@ footer .small{margin:0}
     <span class="calmsg" id="pdfMsg" role="status" style="flex-basis:100%;margin:0"></span>
   </div>
 
-  <section class="progsel" aria-label="Choose your program length">
-    <h2>Program length</h2>
-    <div id="progPick" role="group" aria-label="Program length"></div>
+  <section class="progsel" aria-label="Your plan">
+    <div id="progPick"></div>
     <div class="custombox" id="customBox" hidden>
-      <p class="cbintro"><b>Build your own plan.</b> Enter your race date and the app counts back from race week (8–16 weeks).</p>
+      <p class="cbintro">Enter your race date and the app builds your plan, counting back from race week (8–16 weeks).</p>
       <div class="inputs cbgrid">
         <label>Race date
           <input type="date" id="raceDate">
         </label>
-        <label id="cbStartWrap" class="full" hidden>Start my plan on
-          <input type="date" id="cbStart">
-        </label>
+        <fieldset class="full fndq" id="fndWrap" hidden>
+          <legend>Can you run 30 minutes without stopping?</legend>
+          <div class="fndopts">
+            <label><input type="radio" name="fndq" value="m"> Yes</label>
+            <label><input type="radio" name="fndq" value="b" checked> Not yet</label>
+          </div>
+          <span class="hint">Your race is more than 16 weeks away, so you start with a Foundation phase. Not yet → run/walk building to 30 minutes. Yes → easy runs plus one light fartlek or hill session.</span>
+        </fieldset>
         <label>Running background
           <select id="level">
             <option value="n">New to running</option>
@@ -541,8 +632,26 @@ footer .small{margin:0}
       <p class="cbmsg" id="customMsg" role="status"></p>
       <button class="btn" id="customGo" type="button">Build my plan</button>
     </div>
-    <p class="hint">Pick the block that fits the time you have before race day. Your ticks and logged distances are saved separately for each, so switching is safe and you can switch back.</p>
   </section>
+
+  <details class="fold grp" id="raceBox">
+    <summary><span class="sum-t">🏁 Race day run splits</span><span class="sum-s" id="raceSum"></span></summary>
+    <div class="inputs racein">
+      <label>Goal finish time (h:mm)
+        <input id="raceFin" type="text" inputmode="numeric" placeholder="e.g. 1:15">
+      </label>
+      <label>Division
+        <select id="raceSex"><option value="f">Women</option><option value="m">Men</option></select>
+      </label>
+      <label>HYROX experience
+        <select id="raceExp"><option value="first">First race</option><option value="exp">Raced before</option></select>
+      </label>
+      <label id="raceRunWrap" hidden>Last race running total (mm:ss, optional)
+        <input id="raceRun" type="text" inputmode="numeric" placeholder="e.g. 37:07">
+      </label>
+    </div>
+    <div id="raceOut"></div>
+  </details>
 
   <div id="program"></div>
 
@@ -558,6 +667,31 @@ footer .small{margin:0}
         <button class="btn ghost" id="shClose" type="button">Close</button>
       </div>
       <p class="calmsg" id="shMsg" role="status"></p>
+    </div>
+  </div>
+
+  <div class="shmodal" id="arModal" hidden role="dialog" aria-modal="true" aria-labelledby="arTitle">
+    <div class="shcard">
+      <h3 id="arTitle">Add a run</h3>
+      <p id="arSuggest"></p>
+      <fieldset class="artype">
+        <legend>What did you do?</legend>
+        <label><input type="radio" name="artype" value="run" checked> <span><b>Easy Zone 2 run</b><br><small>Heart rate in your Zone 2 range, no pace.</small></span></label>
+        <label><input type="radio" name="artype" value="bike"> <span><b>Bike or rower, Zone 2</b><br><small>Same heart rate. Best when your legs are heavy or the week's runs are done.</small></span></label>
+        <label><input type="radio" name="artype" value="ruck"> <span><b>Ruck walk, Zone 2</b><br><small>Brisk walk with a weighted pack.</small></span></label>
+      </fieldset>
+      <p class="hint" id="arRuck" hidden>Start around 7 kg (men) or 4.5 kg (women), never more than 10% of your body weight. Build from 20 to 45 min. Walk at 110–125 steps a minute with your heart rate in Zone 2. Stronger legs and tendons with low impact.</p>
+      <div class="inputs arin">
+        <label>Minutes<input id="arMin" type="number" inputmode="numeric" min="1" max="300" placeholder="e.g. 30"></label>
+        <label id="arKmWrap">km (optional)<input id="arKm" type="number" inputmode="decimal" step="0.01" min="0" max="80" placeholder="0.00"></label>
+      </div>
+      <div class="feelrow" id="arFeel" role="group" aria-label="How did it feel?"><span class="unit">How did it feel?</span><button type="button" class="feel" data-v="easy" aria-pressed="false">Easy</button><button type="button" class="feel" data-v="ok" aria-pressed="false">OK</button><button type="button" class="feel" data-v="hard" aria-pressed="false">Hard</button></div>
+      <ul class="hint arrules"><li>Extras never replace a planned run.</li><li>Not the day before Speed.</li><li>They count toward your km, not your completion %.</li></ul>
+      <p class="cbmsg bad" id="arMsg" role="status"></p>
+      <div class="shrow">
+        <button class="btn" id="arSave" type="button">Save extra</button>
+        <button class="btn ghost" id="arCancel" type="button">Cancel</button>
+      </div>
     </div>
   </div>
 

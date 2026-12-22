@@ -129,7 +129,10 @@ const PROGRAMS = {
   ]
  }
 };
-const PROG_KEYS = ["14","12","8"];
+// The fixed 14/12/8-week programs were retired after 13 Dec 2026. Their definitions stay above only so
+// old saved progress is kept (parked in state.store); they are no longer offered.
+const PROG_KEYS = [];
+const DEFAULT_KEY = "c12r";   // example plan shown until the athlete builds their own
 
 /* ============================ CUSTOM PLAN (8–16 weeks) ============================
    Built from rules, not typed out. Three inputs:
@@ -181,6 +184,10 @@ const RUNWALK_NOTE = "New to this? Run 4 min, walk 1 min, and build towards 30 m
 const COMPROMISED_NOTE = "In the gym? Add one HYROX station between reps to practise running on tired legs.";
 const HALFSIM_NOTE = "Run each 1km at race pace, then go straight into a station at race weight. Rotate SkiErg, sled push, row and wall balls.";
 const EARLY_END_NOTE = "Your race is still a few weeks away, so do a 6-minute retest on the day this plan would have been race day. Then build a new plan: tap Custom, keep your race date and tap Rebuild. Use this result as your new 6-min test.";
+// Bonus Zone 2: optional extra easy run in Build and race-specific weeks. Kept OUT of the sessions array
+// (own tick ids "b<week>") so it never shifts existing tick ids and never counts toward completion %.
+const BONUS_NOTE = "Optional. Easy only: stay in your Zone 2 heart rate range, no pace. Not the day before Speed. Legs heavy from stations? Do it on a bike or rower at the same heart rate, or skip it.";
+const BONUS_NOTE_NEW = "Optional. Easy only: stay in your Zone 2 heart rate range. Run/walk is fine. Not the day before Speed. Legs heavy? Bike or rower at the same heart rate, or skip it.";
 const RETEST2_NOTE = "Same as before: 10-minute easy warm-up, then 6 minutes hard. Enter the distance above. It sets your paces for the race-pace weeks.";
 
 function customLayout(N){
@@ -201,6 +208,12 @@ function buildCustom(N, lv, early){
   const S = [TEST_SESSION];
   let li = start, z2 = 0, th = 0, d3 = 0, alt = 0;
   const nStr = lv === "n" ? 4 : 6;
+  const buildWeeks = loaded.filter(w => w > L.baseTo);
+  const bonus = {};
+  const addBonus = (w, work) => { if(lv === "n" && w <= (L.D1 || L.R1)) return;
+    bonus[w] = {w, run:"Bonus", title:"Bonus Zone 2", zone:"hr", work: lv === "n" ? "20–30 min continuous" : work, bonus:true, note: lv === "n" ? BONUS_NOTE_NEW : BONUS_NOTE}; };
+  buildWeeks.forEach((w, i) => addBonus(w, i < Math.ceil(buildWeeks.length/2) ? "30 min continuous" : "40–45 min continuous"));
+  for(let w = rpFrom; w < N; w++) addBonus(w, "20–30 min continuous");
   const z2Run = (w, work) => ({w, run:"Run 2", title:"Zone 2", zone:"hr", work: `${work} + ${nStr} × 20 sec strides`, stridesAfter:nStr});
   const thRun = w => { const t = TH_RAMP[Math.min(th++, TH_RAMP.length-1)]; return Object.assign({w, run:"Run 2", title:"Threshold", zone:"lt", warm:10, cool:5}, t); };
   for(let w=1; w<=N; w++){
@@ -248,7 +261,7 @@ function buildCustom(N, lv, early){
     if(w === L.R1) S.push(Object.assign({w}, RETEST_SESSION));
     else if(!two && lv !== "n") S.push({w, run:"Run 3", title:"Distance", zone:"aer", work: DIST_RAMP[Math.min(d3++, DIST_RAMP.length-1)]});
   }
-  return {key:`c${N}${lv}${early ? "x" : ""}`, label:"Custom", custom:true, early:!!early, weeks:N, level:lv, retest:L.R1, retest2:L.R2, phases, sessions:S};
+  return {key:`c${N}${lv}${early ? "x" : ""}`, label:"Custom", custom:true, early:!!early, weeks:N, level:lv, retest:L.R1, retest2:L.R2, phases, sessions:S, bonus};
 }
 // "c12r" -> registers and returns the generated program (or null if the key isn't a valid custom key).
 function ensureProgram(key){
@@ -266,7 +279,7 @@ const COACHES = [
 ];
 const DEFAULT_TAG = "@boomwilliams";   // used on images when no coach is chosen
 
-const ZONES = {hr:{name:"Zone 2 HR",desc:"Zone 2 runs"}, aer:{name:"Aerobic",desc:"Steady & distance runs"}, lt:{name:"Threshold",desc:"LT, race pace"}, vo2:{name:"VO2max",desc:"Speed reps"}};
+const ZONES = {hr:{name:"Zone 2 HR",desc:"Zone 2 runs",rpe:"RPE 2\u20134"}, aer:{name:"Aerobic",desc:"Steady & distance runs",rpe:"RPE 3\u20134"}, lt:{name:"Threshold",desc:"LT, race pace",rpe:"RPE 5\u20136"}, vo2:{name:"VO2max",desc:"Speed reps",rpe:"RPE 7\u20138"}};
 
 /* ============================ CALCULATIONS ============================
    Running Fatigue Factor (aerobiccapacity.com), 6-min test only. Speeds in m/s.
@@ -286,12 +299,13 @@ function pace(v){ return {main:fmt(1000/v), fast:fmt(1000/(v*1.05)), slow:fmt(10
 const valid = d => Number.isFinite(d) && d>=600 && d<=2600;
 const validAge = a => Number.isInteger(a) && a>=12 && a<=90;
 const MAF_SHORT = {"-10":"Recovering or on medication (−10)", "-5":"New, returning, injured or often sick (−5)", "0":"Training consistently, up to 2 yrs (0)", "5":"Training 2+ yrs and progressing (+5)"};
-// Zone 2 heart rate (Maffetone MAF): ceiling = 180 − age + training-history adjustment,
-// zone = ceiling − 10 up to ceiling. Age 16 and under: fixed ceiling of 165.
+// Zone 2 heart rate (Maffetone MAF): 180 − age + training-history adjustment, ± 5 bpm.
+// Age 16 and under: centred on 165.
 // e.g. age 40, no adjustment → 130–140 bpm
 function zone2(age, adj){
   const c = age <= 16 ? 165 : 180 - age + (Number(adj) || 0);
-  return {low:c-10, high:c, text:`${c-10}–${c} bpm`};
+  // Zone 2 band centred on the MAF number: 180 − age (+ history adjustment) ± 5 bpm (agreed 15 Dec 2026)
+  return {mid:c, low:c-5, high:c+5, text:`${c-5}\u2013${c+5} bpm`};
 }
 
 /* ============================ DISTANCE ============================
@@ -325,10 +339,20 @@ const km2 = v => (Math.round(Number(v)*100)/100).toFixed(2);
 const KEY="hyroxRunProgram.v1";
 function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch(e){ return {}; } }
 function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
-let state = Object.assign({name:"",age:"",maf:"0",sent:"",email:"",coach:"",test:"",retest:"",retest2:"",restHr:"",peakHr:"",prog:"14",ticks:{},km:{},days:[],start:"",store:{},custom:{race:"",level:"r",start:"",n:0}}, load());
-if(!ensureProgram(state.prog)) state.prog = "14";
+let state = Object.assign({name:"",age:"",maf:"0",sent:"",email:"",coach:"",test:"",retest:"",retest2:"",test1:"",restHr:"",peakHr:"",prog:DEFAULT_KEY,ticks:{},km:{},days:[],start:"",store:{},custom:{race:"",level:"r",start:"",n:0}}, load());
 if(!state.custom) state.custom = {race:"",level:"r",start:"",n:0};
 if(!state.store) state.store = {};
+if(!state.race) state.race = {fin:"", sex:"f", exp:"first", run:""};
+if(!/^c/.test(state.prog)){
+  // Athlete was on a retired fixed program: park that progress and move to their custom plan (or the example).
+  state.store[state.prog] = {ticks: state.ticks || {}, km: state.km || {}};
+  const ck = state.custom.n ? `c${state.custom.n}${state.custom.level}${state.custom.x ? "x" : ""}` : DEFAULT_KEY;
+  const next = state.store[ck] || {ticks:{}, km:{}};
+  state.prog = ck; state.ticks = next.ticks || {}; state.km = next.km || {};
+  save(state);
+}
+if(!ensureProgram(state.prog)) state.prog = DEFAULT_KEY;
+const hasPlan = () => !!(state.custom && state.custom.n);
 PROG = PROGRAMS[state.prog]; PROGRAM = PROG.sessions; PHASES = PROG.phases;
 
 /* Switching program parks the current ticks/km under the old key and restores
@@ -354,9 +378,11 @@ function setProgram(key){
 }
 function renderProgPick(){
   const box = $("progPick"); if(!box) return;
-  const isC = !!PROG.custom, showC = customOpen;
-  box.innerHTML = PROG_KEYS.map(k => `<button type="button" class="pg${k===state.prog?" on":""}" data-prog="${k}" aria-pressed="${k===state.prog}">${PROGRAMS[k].label}</button>`).join("")
-    + `<button type="button" class="pg${isC?" on":""}" data-prog="custom" aria-pressed="${isC}" aria-expanded="${showC}" aria-controls="customBox"><span>Custom <span class="pgchev">${showC ? "\u25b4" : "\u25be"}</span></span>${isC ? `<small style="font-size:.8em;font-weight:600">${PROG.weeks} wk</small>` : ""}</button>`;
+  const showC = customOpen, c = state.custom || {};
+  const sub = hasPlan() ? `Race ${fmtDay(parseISO(c.race))} \u00b7 ${LEVELS[c.level] || ""}` : "Example 12-week plan below. Enter your race date to build yours.";
+  box.innerHTML = `<button type="button" class="planbtn" data-prog="custom" aria-expanded="${showC}" aria-controls="customBox">
+    <span class="pl-t">${hasPlan() ? `Your ${PROG.weeks}-week plan` : "Build your plan"}</span><span class="pl-c">${showC ? "Close \u25b4" : (hasPlan() ? "Change \u25be" : "Start \u25be")}</span>
+    <span class="pl-s">${esc(sub)}</span></button>`;
   if($("customBox")) $("customBox").hidden = !showC;
   renderCustomBox();
   const bl = testBlocks();
@@ -471,25 +497,98 @@ function srcForWeek(w){
   return valid(parseFloat(state[b.field])) ? `Paces from ${b.label}` : "Using your latest test until the retest is entered";
 }
 
+/* ============================ SPEED vs ENDURANCE (1-min + 6-min test) ============================
+   Fatigue Factor = log(60/360) / log(d1/d6) − 1  (Running Fatigue Factor, aerobiccapacity.com).
+   For HYROX / fitness athletes 21–22% is the target: under 21% → prioritise speed, over 22% → endurance. */
+function latest6(){ for(const f of ["retest2","retest","test"]){ const v = parseFloat(state[f]); if(valid(v)) return v; } return NaN; }
+function fatigue(d1, d6){
+  if(!(d1 >= 150 && d1 <= 600) || !valid(d6)) return {err:"Enter a distance between 150 and 600 m."};
+  if(d1 <= d6/6) return {err:"Your 1-min distance should be more than a sixth of your 6-min distance."};
+  const ff = Math.log(60/360)/Math.log(d1/d6) - 1;
+  const pri = ff < 0.21 ? "Speed" : ff > 0.22 ? "Endurance" : "Balanced";
+  const t400 = 360*Math.pow(400/d6, Math.log(6)/Math.log(d6/d1));
+  const goal1 = Math.pow(60, 1/1.215)*d6/Math.pow(360, 1/1.215);   // 1-min distance at optimal fatigue, same 6-min
+  const goal6 = d1*Math.pow(6, 1/1.215);                           // 6-min distance at optimal fatigue, same 1-min
+  return {ff, pri, t400, goal1, goal6};
+}
+const FF_ADVICE = {
+  Speed: "Your endurance is ahead of your speed. Make your Speed runs (Run 1) the priority: hit the paces and don't skip the strides.",
+  Endurance: "Your speed is ahead of your endurance. Protect your Zone 2, threshold and distance runs, and take the bonus Zone 2 when it unlocks.",
+  Balanced: "Speed and endurance are in balance. Keep the plan as it is."
+};
+function renderFF(){
+  const box = $("ffOut"); if(!box) return;
+  const d1 = parseFloat(state.test1), d6 = latest6();
+  $("test1Err").textContent = "";
+  if(!state.test1){ box.innerHTML = `<p class="ffempty">Add a 1-minute test to see whether speed or endurance should be your priority.</p>`; return; }
+  if(!valid(d6)){ box.innerHTML = `<p class="ffempty">Enter your 6-min test too.</p>`; return; }
+  const f = fatigue(d1, d6);
+  if(f.err){ $("test1Err").textContent = f.err; box.innerHTML = ""; return; }
+  const goal = f.pri === "Speed" ? `Goal: ${Math.round(f.goal1)} m in your 1-min test at the same 6-min distance.`
+             : f.pri === "Endurance" ? `Goal: ${Math.round(f.goal6)} m in your 6-min test at the same 1-min distance.` : "";
+  box.innerHTML = `<div class="ffrow"><div><span class="hrk">Fatigue factor</span><div class="hrw">${(f.ff*100).toFixed(1)}%</div><small>Target 21\u201322%</small></div>
+    <div><span class="hrk">Priority</span><div class="hrw">${f.pri}</div></div>
+    <div><span class="hrk">400m flat out</span><div class="hrw">${fmt(f.t400)}</div><small>predicted</small></div></div>
+    <p>${FF_ADVICE[f.pri]}${goal ? " " + goal : ""}</p>`;
+}
+
+/* ============================ RACE SPLIT PLANNER ============================
+   Share of total run time for each 1 km run, from HYROX averages (aerobiccapacity.com):
+   age-group first racers and experienced racers. First racers: running is ~50.3% (women) / 47.3% (men) of finish time. */
+const SPLIT_SHARE = {
+  first: {f:[.1092,.11301,.12,.12376,.13371,.1297,.12585,.14477], m:[.10583,.11422,.12449,.12517,.1286,.12606,.127,.14863]},
+  exp:   {f:[.10415,.11731,.12427,.12427,.12853,.12776,.12776,.14595], m:[.10411,.11573,.12473,.12548,.12811,.12598,.12848,.14736]}
+};
+const RUN_SHARE = {f:.503, m:.473};
+const NEXT_STATION = ["SkiErg","Sled push","Sled pull","Burpee broad jumps","Row","Farmers carry","Sandbag lunges","Wall balls"];
+// "1:15:00", "1:15" (h:mm) or "75:00" (mm:ss) → seconds
+function parseDur(t, hmFirst){
+  const p = String(t||"").trim().split(":").map(Number);
+  if(!p.length || p.some(x => !Number.isFinite(x) || x < 0)) return NaN;
+  if(p.length === 3) return p[0]*3600 + p[1]*60 + p[2];
+  if(p.length === 2) return hmFirst && p[0] <= 3 ? p[0]*3600 + p[1]*60 : p[0]*60 + p[1];
+  return NaN;
+}
+function fmtH(sec){ sec = Math.round(sec); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s2 = sec%60; return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s2).padStart(2,"0"); }
+function renderRace(){
+  const out = $("raceOut"); if(!out) return;
+  const r = state.race, fin = parseDur(r.fin, true), runIn = parseDur(r.run, false);
+  $("raceRunWrap").hidden = r.exp !== "exp";
+  if(!(fin > 1800 && fin < 4*3600)){ out.innerHTML = `<p class="ffempty">${r.fin ? "Enter your goal as h:mm, e.g. 1:15." : "Enter a goal finish time to get a target for each 1 km run."}</p>`; $("raceSum").textContent = "Goal time \u2192 a target for each run"; return; }
+  const est = !(r.exp === "exp" && runIn > 900 && runIn < fin);
+  const total = est ? fin*RUN_SHARE[r.sex] : runIn;
+  const sh = SPLIT_SHARE[r.exp === "exp" ? "exp" : "first"][r.sex];
+  const sp = sh.map(x => x*total), mid = sp.slice(1,7);
+  const per100 = `${Math.round(Math.min(...mid)/10)}\u2013${Math.round(Math.max(...mid)/10)} sec`;
+  const lt = (speedsForWeek(PROG.weeks) || {}).lt, avg = total/8;
+  let check = "";
+  if(lt){
+    const ltp = 1000/lt;
+    check = avg < ltp*0.97 ? `<p class="raceck bad"><b>Ambitious.</b> That average (${fmt(avg)} /km) is faster than your threshold pace (${fmt(ltp)} /km). Race runs usually land close to threshold.</p>`
+          : avg > ltp*1.10 ? `<p class="raceck"><b>Comfortable.</b> Your threshold pace (${fmt(ltp)} /km) suggests you could run quicker than this.</p>`
+          : `<p class="raceck ok"><b>Realistic.</b> Close to your threshold pace (${fmt(ltp)} /km), where race runs usually land.</p>`;
+  }
+  out.innerHTML = `<div class="racegrid">${sp.map((v,i) => `<div><span class="hrk">Run ${i+1}</span><b>${fmt(v)}</b><small>then ${NEXT_STATION[i]}</small></div>`).join("")}</div>
+    <p class="racesum">Running total <b>${fmtH(total)}</b>${est ? " (estimated: about " + Math.round(RUN_SHARE[r.sex]*100) + "% of finish time)" : ""} \u00b7 average <b>${fmt(avg)} /km</b> \u00b7 runs 2\u20137 at <b>${per100}</b> per 100 m</p>
+    ${check}
+    <p class="hint">Run 1 is quicker because you're fresh. Don't bank time there. Run 8 is slowest because it follows the lunges. Splits are 1 km run times, not including the Roxzone.</p>`;
+  $("raceSum").textContent = `Goal ${fmtH(fin)} \u00b7 average ${fmt(avg)} /km`;
+}
+
 /* ============================ CUSTOM PLAN SETUP ============================ */
-let customOpen = false;
+let customOpen = false;   // set open on load when no plan is built yet (see EVENTS)
 const DAY = 864e5;
 function mondayOf(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x; }
 // Works out the plan from a race date: weeks (8–16) and the Monday Week 1 starts.
 // startIso is optional: only offered when the race is more than 16 weeks away.
-function customFromRace(iso, startIso){
+// More than 16 weeks away: Foundation fills the gap, then a 16-week plan finishes at the race.
+function customFromRace(iso){
   if(!iso) return {err:"Choose your race date."};
-  const raceMon = mondayOf(parseISO(iso));
-  const far = Math.round((raceMon - nextMonday()) / (7*DAY)) + 1 > 16;
-  let start = nextMonday();
-  if(far && startIso){
-    start = mondayOf(parseISO(startIso));
-    if(start < mondayOf(new Date())) return {far, err:"Pick a start date from this week onwards."};
-  }
-  const total = Math.round((raceMon - start) / (7*DAY)) + 1;
-  if(total < 8) return {far, err: far ? "That start leaves less than 8 weeks to your race. Pick an earlier start date." : "Your race is less than 8 weeks away. Pick the 8-week program, or a later race."};
-  const early = total > 16, n = early ? 16 : total;
-  return {n, start, raceMon, far, early, gap: total - 16};
+  const raceMon = mondayOf(parseISO(iso)), from = nextMonday();
+  const total = Math.round((raceMon - from) / (7*DAY)) + 1;
+  if(total < 8) return {err:"Your race is less than 8 weeks away. Plans need at least 8 weeks, so pick a later race or talk to your coach about a short block."};
+  if(total <= 16) return {n: total, start: from, raceMon, far:false, early:false, fw:0};
+  return {n:16, start: addDays(raceMon, -15*7), raceMon, far:true, early:false, fw: total - 16, from};
 }
 function renderCustomBox(){
   if(!$("customBox")) return;
@@ -497,13 +596,14 @@ function renderCustomBox(){
   if(document.activeElement !== $("raceDate")) $("raceDate").value = c.race || "";
   $("level").value = c.level || "r";
   const pre = customFromRace($("raceDate").value);
-  $("cbStartWrap").hidden = !pre.far;
-  if(pre.far && document.activeElement !== $("cbStart")) $("cbStart").value = c.start || toISO(nextMonday());
+  $("fndWrap").hidden = !pre.far;
+  const tq = document.querySelector(`input[name="fndq"][value="${(c.fnd && c.fnd.track) || "b"}"]`); if(tq) tq.checked = true;
   const msg = $("customMsg"); msg.className = "cbmsg";
-  if(PROG.custom){
+  if(PROG.custom && hasPlan()){
     const endWk = fmtDay(addDays(parseISO(c.start), (PROG.weeks-1)*7));
     msg.textContent = `Your plan: ${PROG.weeks} weeks for a ${LEVELS[PROG.level].toLowerCase()}. Week 1 starts ${fmtDay(parseISO(c.start))}, ` +
       (PROG.early ? `and it finishes the week of ${endWk} with a retest, before your race. Then rebuild to take you to race day.` : `race week starts ${endWk}.`) +
+      (fnd() ? ` Before that: ${fnd().weeks} week${fnd().weeks===1?"":"s"} of Foundation from ${fmtDay(parseISO(fnd().from))}.` : "") +
       ` Change the details and tap Rebuild to remake it.`;
     $("customGo").textContent = "Rebuild my plan";
   } else {
@@ -512,16 +612,13 @@ function renderCustomBox(){
   }
 }
 function previewCustom(){
-  const sw = $("cbStartWrap"), wasHidden = sw.hidden;
-  const pre = customFromRace($("raceDate").value);
-  sw.hidden = !pre.far;
-  if(pre.far && wasHidden && !$("cbStart").value) $("cbStart").value = toISO(nextMonday());
-  const r = customFromRace($("raceDate").value, pre.far ? $("cbStart").value : ""), msg = $("customMsg");
+  const r = customFromRace($("raceDate").value), msg = $("customMsg");
+  $("fndWrap").hidden = !r.far;
   msg.className = "cbmsg" + (r.err ? " bad" : "");
   if(r.err){ msg.textContent = $("raceDate").value ? r.err : ""; return; }
   const end = fmtDay(addDays(r.start, (r.n-1)*7));
-  msg.textContent = r.early
-    ? `Heads up: your race is more than 16 weeks after this start date. You'll get a 16-week plan starting ${fmtDay(r.start)}. It finishes the week of ${end} with a retest, ${r.gap} week${r.gap===1?"":"s"} before your race. Then build a new plan to take you to race day. Or start on ${fmtDay(addDays(r.raceMon, -15*7))} and it finishes at your race.`
+  msg.textContent = r.far
+    ? `Your race is ${r.fw + 16} weeks away. You'll start with ${r.fw} week${r.fw===1?"":"s"} of Foundation from ${fmtDay(r.from)} to build your base, then your 16-week plan from ${fmtDay(r.start)}. Race week starts ${end}.`
     : `${r.n}-week plan. Week 1 starts ${fmtDay(r.start)}. Do your 6-min test the week before.`;
 }
 
@@ -551,14 +648,15 @@ function render(){
   $("printhead").textContent = (hasT ? "6-min test: "+t+" m" : "") + (hasR ? "   |   Week "+PROG.retest+" retest: "+r+" m" : "") + (PROG.retest2 && valid(r2v) ? "   |   Week "+PROG.retest2+" retest: "+r2v+" m" : "");
 
   // lanes
-  $("lanes").innerHTML = `<div class="lane hr"><div class="z">${ZONES.hr.name}<small>${ZONES.hr.desc}</small></div>
-      ${hr ? `<div class="p span">${hr.text}<span>All weeks · stay at or below ${hr.high}</span></div>` : `<div class="p na span">Enter your age</div>`}</div>` +
+  renderFF(); renderRace();
+  $("lanes").innerHTML = `<div class="lane hr"><div class="z">${ZONES.hr.name}<small>${ZONES.hr.desc}</small><small>${ZONES.hr.rpe}</small></div>
+      ${hr ? `<div class="p span">${hr.text}<span>All weeks \u00b7 walk if you go over ${hr.high}</span></div>` : `<div class="p na span">Enter your age</div>`}</div>` +
     ["aer","lt","vo2"].map(z=>{
     const cell = (s, pending) => {
       if(!s) return `<div class="p na">${pending}</div>`;
       const p = pace(s[z]); return `<div class="p">${p.main}<span>${p.fast}–${p.slow} /km</span></div>`;
     };
-    return `<div class="lane ${z}"><div class="z">${ZONES[z].name}<small>${ZONES[z].desc}</small></div>
+    return `<div class="lane ${z}"><div class="z">${ZONES[z].name}<small>${ZONES[z].desc}</small><small>${ZONES[z].rpe}</small></div>
       ${testBlocks().map((b,bi) => { const v = parseFloat(state[b.field]); return cell(valid(v) ? speeds(v) : null, bi===0 ? "Enter test" : (hasT ? "After retest" : "Enter test")); }).join("")}</div>`;
   }).join("") +
     (goNumber() ? `<div class="lane go"><div class="z">Go HR<small>Speed run rests</small></div>
@@ -566,15 +664,17 @@ function render(){
 
   // program
   let html = "", cur = -1, total = 0, done = 0;
+  const pwNow = planWeekNow();
   const wk = {};
   PROGRAM.forEach((s,i)=>{ const o = wk[s.w] || (wk[s.w] = {n:0, d:0}); o.n++; if(state.ticks["s"+i]) o.d++; });
   PROGRAM.forEach((s,i)=>{
     if(s.w!==cur){
-      if(cur!==-1) html += "</section>";
+      if(cur!==-1) html += bonusHtml(cur, hr) + (cur > 0 ? extrasHtml("w"+cur, cur) : "") + "</section>";
       cur = s.w;
       const src = srcForWeek(s.w);
       if(s.w===0) html += `<a class="btn ghost trackbtn noprint" id="trackLink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=running+track+near+me">\ud83d\udccd Find a running track near me</a>`;
-      html += `<section class="week"><h2>${s.w===0?"Before you start":"Week "+s.w}<span class="phase">${s.w===0?"":PHASES[s.w]}</span><span class="wpct" title="${wk[s.w].d} of ${wk[s.w].n} done">${Math.round(wk[s.w].d/wk[s.w].n*100)}%</span><span class="src">${src}</span></h2>`;
+      const isNow = s.w > 0 && s.w === pwNow;
+      html += `<section class="week${isNow?" now":""}" id="wk${s.w}"><h2>${s.w===0?"Before you start":"Week "+s.w}<span class="phase">${s.w===0?"":PHASES[s.w]}</span>${isNow ? `<span class="nowtag">This week</span>` : ""}<span class="wpct" title="${wk[s.w].d} of ${wk[s.w].n} done">${Math.round(wk[s.w].d/wk[s.w].n*100)}%</span><span class="src">${src}</span></h2>`;
     }
     const id = "s"+i, checked = !!state.ticks[id];
     const logged = !!(state.km[id] && state.km[id].km > 0);
@@ -586,7 +686,7 @@ function render(){
       paceHtml = `<span class="pill hr">Zone 2</span>` + (hr ? `<b>${hr.text}</b><span>Heart rate</span>` : `<span>Enter your age</span>`);
     } else if(s.zone){
       paceHtml = `<span class="pill ${s.zone}">${ZONES[s.zone].name}</span>`;
-      if(sp){ const p = pace(sp[s.zone]); paceHtml += `<b>${p.main} /km</b><span>${p.fast}–${p.slow}</span>`; }
+      if(sp){ const p = pace(sp[s.zone]); paceHtml += `<b>${p.main} /km</b><span>${p.fast}–${p.slow}</span><span class="rpe">${ZONES[s.zone].rpe}</span>`; }
       else paceHtml += `<span>Enter test</span>`;
     }
     const sx = sessionParts(s, sp);
@@ -613,10 +713,274 @@ function render(){
         </div>
       </details>`}</div>`;
   });
-  html += "</section>";
+  html += bonusHtml(cur, hr) + extrasHtml("w"+cur, cur) + "</section>";
+  html = fndHtml(hr) + html;
   if(!hasT) html = `<div class="empty">Enter your 6-minute test distance above to see your paces.</div>` + html;
+  if(!hasPlan()) html = `<div class="empty">This is an example 12-week plan. Enter your race date above to build your own.</div>` + html;
   $("program").innerHTML = html;
   $("progress").textContent = `${done} of ${total} sessions done`;
+}
+
+/* ============================ BONUS ZONE 2 ============================ */
+function bonusUnlocked(w){
+  let n = 0;
+  for(let i = 0; i < PROGRAM.length; i++){ if(PROGRAM[i].w !== w-1) continue; n++; if(!state.ticks["s"+i]) return false; }
+  return n > 0;
+}
+function bonusHtml(w, hr){
+  const s = PROG.bonus && PROG.bonus[w]; if(!s) return "";
+  const id = "b"+w, checked = !!state.ticks[id];
+  if(!checked && !bonusUnlocked(w)) return `<div class="sess bonus blocked"><span class="block" aria-hidden="true">\ud83d\udd12</span>
+      <div class="what"><div class="run">Week ${w} bonus \u00b7 optional</div><div class="title">Bonus Zone 2</div>
+      <div class="note">Tick off all of Week ${w-1}\u2019s runs to unlock an extra easy run for this week.</div></div></div>`;
+  const logged = !!(state.km[id] && state.km[id].km > 0);
+  const min = checked && !openDone.has(id);
+  const paceHtml = `<span class="pill hr">Zone 2</span>` + (hr ? `<b>${hr.text}</b><span>Heart rate</span>` : `<span>Enter your age</span>`);
+  return `<div class="sess bonus${checked?" done":""}${min?" min":""}">
+      <input type="checkbox" id="${id}" ${checked?"checked":""} aria-label="Mark week ${w} bonus run done">
+      <label class="what" for="${id}"><div class="run">Week ${w} bonus \u00b7 optional</div><div class="title">${esc(s.title)}</div>
+        <div class="work">${esc(s.work)}</div><div class="note">${esc(s.note)}</div></label>
+      <div class="pace">${paceHtml}</div>
+      ${checked ? `<div class="mini">${logged ? `<span class="minikm">${km2(state.km[id].km)} km</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
+      <details class="logbox" ${logged?"open":""}>
+        <summary>${logged ? `<span class="logged">\u2713 ${km2(state.km[id].km)} km logged</span>` : "Log run"}</summary>
+        <div class="logrow">
+          <input type="number" step="0.01" min="0" max="80" inputmode="decimal" data-km="${id}" value="${logged ? km2(state.km[id].km) : ""}" placeholder="0.00" aria-label="Distance in km">
+          <span class="unit">km (optional)</span>
+        </div>
+      </details></div>`;
+}
+
+/* ============================ FOUNDATION PHASE ============================
+   Fills the weeks before a 16-week plan when the race is more than 16 weeks away.
+   Volume grows from the athlete's own logs: minutes, longest non-stop run (beginners) and feel.
+   - All runs done and all felt Easy → +10% next loaded week. All done, none Hard → +5%.
+     Any Hard, or runs missed → same as last loaded week. Weeks not reached yet are estimates (+10%).
+   - Every 4th week is easier (about 20% less) and carries the 12-minute check.
+   - Last Foundation week: the 6-minute test (under "Before you start") replaces Run 3.
+   Kept outside the plan's sessions: ticks in state.ftick, logs in state.flog, checks in state.fchk. */
+const RW_LADDER = [1,2,3,4,5,6,8,10,12,15,20,25,30];
+const FND_WHY = {
+  rw: "Walk breaks let your legs adapt while your heart and lungs get the work.",
+  easy: "If you can talk in full sentences, you're building your engine without wearing yourself down.",
+  long: "Time on your feet matters more than speed right now.",
+  fart: "A little speed keeps your legs quick without the cost of a hard session.",
+  check: "Same test, same route, every 4 weeks. Going further for the same effort is your fitness improving.",
+  easier: "This week is easier on purpose. It's when your body absorbs the last three weeks.",
+  strength: "Also this week: 2 short strength sessions (legs and core). Stronger legs handle more running with fewer niggles."
+};
+const FEELS = [["easy","Easy"],["ok","OK"],["hard","Hard"]];
+const WEEK_MS = 7*24*3600*1000;
+const r5 = v => Math.max(10, Math.round(v/5)*5);
+function fnd(){ return state.custom && state.custom.fnd && state.custom.fnd.weeks > 0 ? state.custom.fnd : null; }
+function fndMonday(k){ return addDays(parseISO(fnd().from), (k-1)*7); }
+// Calendar Foundation week for today: 0 before it starts, weeks+1 once the main plan has started.
+function fndWeekNow(){ const f = fnd(); if(!f) return 0; return Math.floor((mondayOf(new Date()) - parseISO(f.from)) / WEEK_MS) + 1; }
+const fid = (k, n) => `f${k}_${n}`;
+function bestNonStop(){ let b = 0; Object.values(state.flog || {}).forEach(l => { const v = Number(l.ns)||0; if(v > b) b = v; }); return b; }
+// How a finished (or not) Foundation week went: easy | ok | hard | missed | future
+function fndResult(k){
+  const ids = [1,2,3].map(n => fid(k,n)).filter(id => fndHasRun(k, id));
+  const ft = state.ftick || {}, logs = state.flog || {};
+  if(!ids.every(id => ft[id])) return k < fndWeekNow() ? "missed" : "future";
+  // the 12-minute check has no feel rating, so only the runs count here
+  const runIds = ids.filter(id => !((k === 1 || k % 4 === 0) && id === fid(k,1)));
+  const feels = runIds.map(id => (logs[id] || {}).feel).filter(Boolean);
+  if(feels.includes("hard")) return "hard";
+  return feels.length === runIds.length && feels.every(f => f === "easy") ? "easy" : "ok";
+}
+function fndHasRun(k, id){ return !(k === fnd().weeks && id === fid(k,3)); }   // last week: Run 3 is the 6-min test
+const FND_HOW = {easy:"Last week felt easy, so +10%.", ok:"Last week was OK, so +5%.", hard:"Last week had a hard run, so the same again.",
+  missed:"Runs were missed last week, so the same again.", future:"Estimate: assumes your runs feel easy. It updates as you log them."};
+// Weekly minutes for every Foundation week, set from the logs.
+function fndSchedule(){
+  const f = fnd(); if(!f) return [];
+  const base = f.track === "b" ? 60 : 90, cap = f.track === "b" ? 135 : 180;
+  const out = []; let L = base;
+  for(let k = 1; k <= f.weeks; k++){
+    const easier = k % 4 === 0;
+    let how = k === 1 ? "Your starting week." : "";
+    if(k > 1 && !easier){
+      const p = (k-1) % 4 === 0 ? k-2 : k-1;       // the last loaded week before this one
+      const res = fndResult(p);
+      L = Math.min(cap, L * ({easy:1.10, ok:1.05, hard:1, missed:1, future:1.10}[res]));
+      how = FND_HOW[res];
+    }
+    out.push({k, easier, total: easier ? Math.round(L*0.8) : Math.round(L), how: easier ? FND_WHY.easier : how});
+  }
+  return out;
+}
+function rwWork(m, ns, own){
+  const r = RW_LADDER.find(x => x > ns) || 30;
+  if(r >= m) return `${m} min continuous`;
+  if(own) return `${m} min run/walk, your own mix (try ${r} min runs)`;
+  return `${Math.max(2, Math.round(m/(r+1)))} × (${r} min run + 1 min walk)`;
+}
+function fndSessions(wk){
+  const f = fnd(), k = wk.k, T = wk.total, b = f.track === "b", ns = bestNonStop();
+  const m1 = r5(T*0.3), m2 = r5(T*0.3), m3 = r5(T*0.4);
+  const check = (k === 1 || wk.easier) && k !== f.weeks;
+  const S = [];
+  if(check) S.push({id:fid(k,1), title:"12-minute check", work:"10 min easy warm-up, then the 12-minute check", check:true, why:FND_WHY.check});
+  else if(b) S.push({id:fid(k,1), title:"Run/walk", work:rwWork(m1, ns), why:FND_WHY.rw});
+  else S.push({id:fid(k,1), title: k % 2 ? "Fartlek" : "Hills", work: k % 2 ? `${m1} min easy with 6 × 1 min a little quicker (RPE 5)` : `${m1} min easy with 6 × 30 sec up a gentle hill, walk down`, why:FND_WHY.fart});
+  S.push(b ? {id:fid(k,2), title:"Easy run/walk", work:rwWork(m2, ns), why:FND_WHY.easy}
+           : {id:fid(k,2), title:"Easy", work:`${m2} min continuous + 6 × 20 sec strides`, stridesAfter:true, why:FND_WHY.easy});
+  if(k !== f.weeks) S.push(b ? {id:fid(k,3), title:"Longer easy", work:rwWork(m3, ns, true), why:FND_WHY.long}
+                             : {id:fid(k,3), title:"Longer easy", work:`${m3} min continuous`, why:FND_WHY.long});
+  return S;
+}
+function fndCheckHtml(s){
+  const c = state.fchk || {ver:"", res:{}}, k = +s.id.slice(1, s.id.indexOf("_"));
+  const ver = c.ver || (fnd().track === "m" ? "best" : "steady");
+  const mine = c.res && c.res[k];
+  const prev = Object.keys(c.res || {}).map(Number).filter(x => x < k && c.res[x].ver === ver).sort((a,b) => b-a)[0];
+  const diff = mine && prev ? mine.m - c.res[prev].m : null;
+  return `<div class="fchk">
+    <fieldset><legend>Which version?</legend>
+      <label><input type="radio" name="fchkver${k}" value="steady" ${ver==="steady"?"checked":""}> <span><b>Steady 12</b>${fnd().track==="b"?" (suggested)":""}<br><small>About 6/10 effort, you can talk in short sentences. Run/walk is fine.</small></span></label>
+      <label><input type="radio" name="fchkver${k}" value="best" ${ver==="best"?"checked":""}> <span><b>Best-effort 12</b>${fnd().track==="m"?" (suggested)":""}<br><small>As far as you can in 12 minutes. Only if you can already run 20–30 min non-stop. Stop if you feel dizzy or get chest pain.</small></span></label>
+    </fieldset>
+    <label class="fchkin">Distance in the 12 minutes (metres)
+      <input type="number" inputmode="numeric" min="300" max="5000" data-fchk="${k}" value="${mine ? mine.m : ""}" placeholder="e.g. 1500"></label>
+    ${diff != null ? `<p class="fchkres${diff >= 0 ? " up" : ""}">${diff >= 0 ? "+" : "−"}${Math.abs(diff)} m since Week F${prev}${diff > 0 ? " at the same effort." : "."}</p>` : ""}
+    <p class="hint">Use the same route or track and the same version each time. Switching version starts a new baseline.</p>
+  </div>`;
+}
+function fndHtml(hr){
+  const f = fnd(); if(!f) return "";
+  const now = fndWeekNow(), sched = fndSchedule(), b = f.track === "b";
+  const ft = state.ftick || {}, logs = state.flog || {};
+  let html = `<div class="fndhead"><h2>Foundation</h2><p>${f.weeks} week${f.weeks===1?"":"s"} to build your base before the race block starts on ${fmtDay(parseISO(state.custom.start))}. ${b ? "Run/walk, building to 30 minutes non-stop." : "Easy running plus one light fartlek or hill session."}</p></div>`;
+  sched.forEach(wk => {
+    const k = wk.k, S = fndSessions(wk), d = S.filter(s => ft[s.id]).length;
+    html += `<section class="week fnd${k===now?" now":""}" id="wkf${k}"><h2>Week F${k}<span class="phase">${wk.easier ? "Easier week" : "Foundation"}</span>${k===now ? `<span class="nowtag">This week</span>` : ""}<span class="wpct">${Math.round(d/S.length*100)}%</span></h2>
+      <p class="fndmeta">${fmtDay(fndMonday(k))} – ${fmtDay(addDays(fndMonday(k),6))} · about ${wk.total} min running · ${esc(wk.how)}</p>
+      <p class="fndstr">${esc(FND_WHY.strength)}</p>`;
+    S.forEach(s => {
+      const id = s.id, checked = !!ft[id], lg = logs[id] || {}, min = checked && !openDone.has(id);
+      const paceHtml = `<span class="pill hr">Zone 2</span>` + (hr ? `<b>${hr.text}</b><span>Heart rate</span>` : `<span>Enter your age</span>`);
+      html += `<div class="sess${checked?" done":""}${min?" min":""}${s.check?" test":""}">
+        <input type="checkbox" id="${id}" ${checked?"checked":""} aria-label="Mark week F${k} ${esc(s.title)} done">
+        <label class="what" for="${id}"><div class="run">Run F${k}.${id.slice(-1)}</div><div class="title">${esc(s.title)}</div>
+          <div class="work">${s.stridesAfter ? esc(s.work).replace(" + ", "<br>+ ") : esc(s.work)}</div><div class="note why"><b>Why:</b> ${esc(s.why)}</div></label>
+        <div class="pace">${s.check ? "" : paceHtml}</div>
+        ${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
+        ${checked ? `<div class="mini">${lg.min ? `<span class="minikm">${lg.min} min${lg.feel ? " · " + FEELS.find(x => x[0]===lg.feel)[1] : ""}</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
+        ${s.check ? fndCheckHtml(s) : `<details class="logbox" ${lg.min ? "open" : ""}>
+          <summary>${lg.min ? `<span class="logged">✓ ${lg.min} min logged</span>` : "Log run"}</summary>
+          <div class="logrow"><input type="number" min="1" max="300" inputmode="numeric" data-fmin="${id}" value="${lg.min || ""}" placeholder="min" aria-label="Minutes"><span class="unit">minutes</span></div>
+          ${b ? `<div class="logrow"><input type="number" min="0" max="300" inputmode="numeric" data-fns="${id}" value="${lg.ns || ""}" placeholder="min" aria-label="Longest non-stop run in minutes"><span class="unit">longest non-stop run (min)</span></div>` : ""}
+          <div class="feelrow" role="group" aria-label="How did it feel?"><span class="unit">How did it feel?</span>${FEELS.map(([v,l]) => `<button type="button" class="feel${lg.feel===v?" on":""}" data-feel="${v}" data-fid="${id}" aria-pressed="${lg.feel===v}">${l}</button>`).join("")}</div>
+        </details>`}</div>`;
+    });
+    if(k === f.weeks) html += `<p class="fndlast">Run 3 this week is your <b>6-minute test</b>. Tick it under “Before you start” below. It sets your paces for the race block.</p>`;
+    html += extrasHtml("f"+k, null) + `</section>`;
+  });
+  return html;
+}
+
+/* ============================ ADD A RUN (extras) ============================
+   Optional extra sessions, always available. Easy Zone 2 run by default; bike or rower, or a ruck walk.
+   Stored per plan week in state.extra["w9"] / state.extra["f3"]. Never counted toward completion %. */
+const XTYPES = {run:"Easy Zone 2 run", bike:"Bike or rower, Zone 2", ruck:"Ruck walk, Zone 2"};
+const XCAP_MIN = 90;   // soft warning: more than this many extra minutes in a week
+function extrasOf(key){ return (state.extra && state.extra[key]) || []; }
+function extrasHtml(key, w){
+  const xs = extrasOf(key), mins = xs.reduce((a,x) => a + (Number(x.min)||0), 0);
+  const deload = w && PHASES[w] === "Deload", race = w && w === PROG.weeks;
+  const warn = deload ? "Deload week: extras aren’t needed. Let your body absorb the work."
+             : race ? "Race week: keep extras out so you’re fresh."
+             : (mins > XCAP_MIN || xs.length >= 3) ? "You’re adding a lot this week. Keep extras easy, and drop one if your legs feel flat for Speed." : "";
+  return `<div class="extras">
+    ${xs.map((x,j) => `<div class="xrow"><span><b>Extra · ${esc(XTYPES[x.t] || x.t)}</b><br><small>${x.min} min${x.km ? " · " + km2(x.km) + " km" : ""}${x.feel ? " · " + FEELS.find(f => f[0]===x.feel)[1] : ""}</small></span><button type="button" class="more" data-delx="${key}" data-j="${j}" aria-label="Remove this extra">Remove</button></div>`).join("")}
+    ${warn ? `<p class="xwarn">${warn}</p>` : ""}
+    <button type="button" class="btn ghost addrun" data-addrun="${key}">+ Add a run</button>
+  </div>`;
+}
+let arKey = "", arFeel = "";
+function openAddRun(key){
+  arKey = key; arFeel = "";
+  const w = key[0] === "w" ? +key.slice(1) : null, b = w && PROG.bonus && PROG.bonus[w];
+  $("arTitle").textContent = `Add a run · Week ${key[0]==="f" ? "F" + key.slice(1) : key.slice(1)}`;
+  $("arSuggest").textContent = b ? `Suggested this week: ${b.work.replace(" continuous","")} easy Zone 2.` : "Easy Zone 2 by heart rate, no pace.";
+  document.querySelector('input[name="artype"][value="run"]').checked = true;
+  $("arMin").value = ""; $("arKm").value = ""; $("arMsg").textContent = "";
+  document.querySelectorAll("#arFeel .feel").forEach(x => { x.classList.remove("on"); x.setAttribute("aria-pressed","false"); });
+  arTypeChanged();
+  $("arModal").hidden = false; $("arMin").focus();
+}
+function arTypeChanged(){
+  const t = (document.querySelector('input[name="artype"]:checked') || {}).value || "run";
+  $("arKmWrap").hidden = t === "bike";
+  $("arRuck").hidden = t !== "ruck";
+}
+
+/* ============================ REAL TIME: where the athlete should be ============================ */
+function planWeekNow(){ if(!hasPlan()) return null; return Math.floor((mondayOf(new Date()) - parseISO(state.custom.start)) / WEEK_MS) + 1; }
+function phaseCue(w){
+  const ph = PHASES[w] || "", next = PHASES[w+1] || "";
+  if(w === PROG.weeks) return "Race week: keep it light and fresh. No extras.";
+  if(ph === "Deload") return "Deload week: shorter and easier on purpose. Skip extras.";
+  if(w === PROG.retest || w === PROG.retest2) return "Retest at the end of this week. It updates your paces.";
+  if(/race/i.test(ph)) return "Race-pace week. Practise your race splits (see Race day run splits).";
+  if(next === "Deload") return "Next week is a deload. Push this week, then ease off.";
+  if(ph === "Build") return "Build week: the work gets harder. Hit your paces and keep Zone 2 runs easy.";
+  if(ph === "Base") return "Base week: build the habit. Keep the easy runs easy.";
+  return ph ? `${ph} week.` : "";
+}
+function nextMilestone(pw){
+  const f = fnd(), fk = fndWeekNow();
+  if(f && fk <= f.weeks){
+    if(f.track === "b"){ const ns = bestNonStop();
+      if(ns < 20) return `20 min non-stop in Zone 2 · best so far ${ns} min`;
+      if(ns < 30) return `30 min non-stop · best so far ${ns} min`; }
+    return `6-minute test · week of ${fmtDay(fndMonday(f.weeks))}`;
+  }
+  const t = (field, w) => w && pw <= w && !state[field] ? `Week ${w} retest · ${w - pw === 0 ? "this week" : "in " + (w - pw) + " week" + (w - pw === 1 ? "" : "s")}` : "";
+  const nx = (pw < 1 && !state.test) ? "6-minute test · before Week 1" : t("retest", PROG.retest) || t("retest2", PROG.retest2);
+  if(nx) return nx;
+  const toGo = PROG.weeks - pw;
+  return `Race day · ${fmtDay(parseISO(state.custom.race))}${toGo > 0 ? " · " + toGo + " week" + (toGo === 1 ? "" : "s") + " to go" : ""}`;
+}
+function renderPlanNow(){
+  const box = $("planNow"); if(!box) return;
+  const pw = planWeekNow();
+  if(pw == null){ box.hidden = true; return; }
+  box.hidden = false;
+  const f = fnd(), fk = fndWeekNow();
+  let head = "", status = "", cue = "", jump = "";
+  if(f && fk >= 1 && fk <= f.weeks){
+    const sched = fndSchedule()[fk-1];
+    head = `Foundation week F${fk} of ${f.weeks}`;
+    cue = sched.easier ? FND_WHY.easier : `About ${sched.total} min of easy running this week.`;
+    const miss = fk > 1 ? fndSessions(fndSchedule()[fk-2]).filter(s => !(state.ftick||{})[s.id]).length : 0;
+    status = miss ? `${miss} run${miss===1?"":"s"} from last week not ticked. Don’t double up: carry on with this week.` : "On track.";
+    jump = "wkf" + fk;
+  } else if(pw < 1){
+    const f0 = f && fk < 1;
+    head = f0 ? `Foundation starts ${fmtDay(parseISO(f.from))}` : `Week 1 starts ${fmtDay(parseISO(state.custom.start))}`;
+    cue = f0 ? "Start with your 12-minute check." : "Do your 6-minute test this week (Before you start).";
+  } else if(pw > PROG.weeks){
+    head = "Plan finished"; cue = "Race done? Build your next plan with a new race date.";
+  } else {
+    head = `Week ${pw} of ${PROG.weeks} · ${PHASES[pw] || ""}`;
+    cue = phaseCue(pw);
+    let behind = 0, retestDue = false, ahead = 0;
+    PROGRAM.forEach((s,i) => {
+      const t = state.ticks["s"+i];
+      if(s.w < pw && !t){ behind++; if(s.test) retestDue = true; }
+      if(s.w > pw && t) ahead++;
+    });
+    status = retestDue ? "Your test is still to do. Do it before this week’s Speed run so your paces are right."
+           : behind >= 3 ? `You’re about a week behind (${behind} runs not ticked). Don’t cram: start this week’s runs. Missed more than a week? Check in with your coach.`
+           : behind ? `${behind} run${behind===1?"":"s"} from earlier weeks not ticked. Skip ${behind===1?"it":"them"} and carry on with this week.`
+           : ahead ? "You’re ahead of the calendar. That’s fine, but don’t skip the easier weeks." : "On track.";
+    jump = "wk" + pw;
+  }
+  box.innerHTML = `<div class="pn-head">${esc(head)}</div>${cue ? `<p class="pn-cue">${esc(cue)}</p>` : ""}${status ? `<p class="pn-status${/On track/.test(status) ? " ok" : ""}">${esc(status)}</p>` : ""}
+    <p class="pn-ms"><span class="hrk">Next milestone</span> ${esc(nextMilestone(pw))}</p>
+    ${jump ? `<button type="button" class="btn ghost pn-go" data-jump="${jump}">Go to this week</button>` : ""}`;
 }
 
 /* ============================ CONFIRM ============================
@@ -638,13 +1002,18 @@ $("cfModal").addEventListener("click", e=>{ if(e.target === $("cfModal")) cfClos
 document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal").hidden) cfClose(false); });
 
 /* ============================ EVENTS ============================ */
-["name","age","email","test","retest","retest2"].forEach(k=>{
+["name","age","email","test","retest","retest2","test1"].forEach(k=>{
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); });
 });
 ["restHr","peakHr"].forEach(k=>{
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); renderHr(); render(); updateSummaries(); });
+});
+$("raceFin").value = state.race.fin || ""; $("raceRun").value = state.race.run || "";
+$("raceSex").value = state.race.sex || "f"; $("raceExp").value = state.race.exp || "first";
+[["raceFin","fin"],["raceRun","run"],["raceSex","sex"],["raceExp","exp"]].forEach(([id,k])=>{
+  $(id).addEventListener(id.startsWith("raceS") || id === "raceExp" ? "change" : "input", e=>{ state.race[k] = e.target.value.trim(); save(state); renderRace(); });
 });
 $("hrDevices").addEventListener("click", e=>{
   const d = e.target.dataset && e.target.dataset.dev; if(!d) return;
@@ -656,17 +1025,19 @@ document.querySelectorAll('input[name="maf"]').forEach(r=>{
   r.addEventListener("change", ()=>{ state.maf = r.value; save(state); render(); setTimeout(()=>{ $("mafBox").open = false; }, 250); });
 });
 $("program").addEventListener("change", async e=>{
-  if(e.target.type!=="checkbox") return;
+  if(e.target.type!=="checkbox" || !e.target.id) return;
   if(!e.target.checked){
     // unticking: keep it ticked until the athlete confirms, in case it was a slip
-    const box = e.target, s = PROGRAM[+box.id.slice(1)];
+    const box = e.target, isB = box.id[0] === "b", isF = box.id[0] === "f", s = isB || isF ? null : PROGRAM[+box.id.slice(1)];
     box.checked = true;
-    const what = !s ? "this session" : s.w === 0 ? "the 6-min test" : `Week ${s.w} ${s.run}`;
+    const what = isF ? `Week ${box.id.slice(1).replace("_", " run ").replace(/^/, "F")}` : isB ? `the Week ${box.id.slice(1)} bonus run` : !s ? "this session" : s.w === 0 ? "the 6-min test" : `Week ${s.w} ${s.run}`;
     const kept = state.km[box.id] ? "\nYour logged distance stays saved." : "";
     if(!(await askConfirm(`Untick ${what}?${kept}`, "Untick", "Keep it ticked"))) return;
     box.checked = false;
   }
-  state.ticks[e.target.id] = e.target.checked; save(state);
+  if(e.target.id[0] === "f"){ (state.ftick || (state.ftick = {}))[e.target.id] = e.target.checked; }
+  else state.ticks[e.target.id] = e.target.checked;
+  save(state);
   openDone.delete(e.target.id);
   render(); updateStrip(); queueSync();
 });
@@ -709,6 +1080,58 @@ $("program").addEventListener("change", e=>{
   save(state); render(); updateStrip(); queueSync();
 });
 
+// Foundation logging: minutes, longest non-stop, feel, 12-minute check
+$("program").addEventListener("change", e=>{
+  const t = e.target, d = t.dataset || {};
+  if(d.fmin || d.fns){
+    const id = d.fmin || d.fns, l = (state.flog || (state.flog = {}))[id] || (state.flog[id] = {});
+    const v = parseInt(t.value, 10);
+    if(d.fmin){ if(v > 0){ l.min = v; l.on = toISO(new Date()); (state.ftick || (state.ftick = {}))[id] = true; openDone.add(id); } else delete l.min; }
+    else { if(v >= 0 && t.value !== "") l.ns = v; else delete l.ns; }
+    save(state); render(); updateStrip(); return;
+  }
+  if(d.fchk){
+    const k = +d.fchk, v = parseInt(t.value, 10), c = state.fchk || (state.fchk = {ver:"", res:{}});
+    if(!c.res) c.res = {};
+    const ver = c.ver || (fnd() && fnd().track === "m" ? "best" : "steady");
+    if(v > 0){ c.res[k] = {m:v, ver}; (state.ftick || (state.ftick = {}))[fid(k,1)] = true; openDone.add(fid(k,1)); } else delete c.res[k];
+    save(state); render(); updateStrip(); return;
+  }
+  if(/^fchkver/.test(t.name)){ const c = state.fchk || (state.fchk = {ver:"", res:{}}); c.ver = t.value; save(state); render(); }
+});
+$("program").addEventListener("click", async e=>{
+  const fb = e.target.closest("[data-feel]");
+  if(fb){ const id = fb.dataset.fid, l = (state.flog || (state.flog = {}))[id] || (state.flog[id] = {});
+    l.feel = l.feel === fb.dataset.feel ? "" : fb.dataset.feel; save(state); render(); updateStrip(); return; }
+  const ad = e.target.closest("[data-addrun]"); if(ad){ openAddRun(ad.dataset.addrun); return; }
+  const dx = e.target.closest("[data-delx]");
+  if(dx){ if(!(await askConfirm("Remove this extra run?", "Remove", "Keep it"))) return;
+    extrasOf(dx.dataset.delx).splice(+dx.dataset.j, 1); save(state); render(); updateStrip(); }
+});
+$("strip").addEventListener("click", e=>{
+  const j = e.target.closest("[data-jump]"); if(!j) return;
+  const el = $(j.dataset.jump); if(el) el.scrollIntoView({behavior:"smooth", block:"start"});
+});
+// Add a run modal
+document.querySelectorAll('input[name="artype"]').forEach(r => r.addEventListener("change", arTypeChanged));
+$("arFeel").addEventListener("click", e=>{
+  const fb = e.target.closest(".feel"); if(!fb) return;
+  arFeel = arFeel === fb.dataset.v ? "" : fb.dataset.v;
+  document.querySelectorAll("#arFeel .feel").forEach(x => { const on = x.dataset.v === arFeel; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+});
+$("arCancel").addEventListener("click", ()=>{ $("arModal").hidden = true; });
+$("arSave").addEventListener("click", ()=>{
+  const t = (document.querySelector('input[name="artype"]:checked') || {}).value || "run";
+  const min = parseInt($("arMin").value, 10), km = parseFloat($("arKm").value);
+  if(!(min > 0 && min <= 300)){ $("arMsg").textContent = "Enter how many minutes."; return; }
+  const x = {t, min, on: toISO(new Date())};
+  if(t !== "bike" && km > 0) x.km = Math.round(km*100)/100;
+  if(arFeel) x.feel = arFeel;
+  ((state.extra || (state.extra = {}))[arKey] || (state.extra[arKey] = [])).push(x);
+  save(state); $("arModal").hidden = true; render(); updateStrip();
+});
+document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("arModal").hidden) $("arModal").hidden = true; });
+
 /* ============================ PROGRESS ============================ */
 function mondayOf(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x; }
 // Which calendar week (Mon-Sun) the strip and the progress image show. 0 = this week, -1 = last week.
@@ -727,7 +1150,8 @@ function minWeekOffset(){
 }
 function weekName(off){ return off === 0 ? "This week" : off === -1 ? "Last week" : "Week of " + fmtDay(weekWindow(off).start); }
 function progressTotals(){
-  const runs = Object.values(state.ticks).filter(Boolean).length;
+  const runs = Object.keys(state.ticks).filter(k => k[0] !== "b" && state.ticks[k]).length;
+  const fRuns = Object.values(state.ftick || {}).filter(Boolean).length;
   let total = 0, week = 0;
   const w = weekWindow(weekOffset), list = [];
   Object.values(state.km).forEach(e=>{ total += Number(e.km)||0; });
@@ -736,17 +1160,48 @@ function progressTotals(){
     const d = parseISO(e.on);
     if(d >= w.start && d < w.end){ const v = Number(e.km)||0; week += v; list.push({i, s, km:v}); }
   });
-  return {runs, total, week, list, pct: Math.min(100, Math.round(runs/PROGRAM.length*100))};
+  Object.keys(state.km).forEach(k => {
+    if(k[0] !== "b") return; const e = state.km[k], bs = PROG.bonus && PROG.bonus[+k.slice(1)];
+    if(!e || !e.on || !bs) return; const d = parseISO(e.on);
+    if(d >= w.start && d < w.end){ const v = Number(e.km)||0; week += v; list.push({i:null, s:bs, km:v}); }
+  });
+  Object.entries(state.extra || {}).forEach(([key, xs]) => xs.forEach(x => {
+    if(!x.km) return; total += x.km;
+    const d = parseISO(x.on);
+    if(d >= w.start && d < w.end){ week += x.km; list.push({i:null, s:{w: key[0]==="f" ? "F"+key.slice(1) : +key.slice(1), run:"Extra", title:XTYPES[x.t] || "Extra", work:x.min + " min"}, km:x.km}); }
+  }));
+  return {runs: runs + fRuns, total, week, list, pct: Math.min(100, Math.round(runs/PROGRAM.length*100))};
 }
 /* "Next run" shortcut: first unticked session in plan order (the Run 3 distance runs count too). */
 function nextRunIndex(){
   let i = PROGRAM.findIndex((s,k)=> !state.ticks["s"+k]);
+  // Real time: if older weeks still have unticked runs, point at this week instead (don't cram).
+  const pw = planWeekNow();
+  if(i >= 0 && pw && pw > 1 && PROGRAM[i].w < pw && !PROGRAM[i].test){
+    const j = PROGRAM.findIndex((s,k)=> s.w >= pw && !state.ticks["s"+k]);
+    if(j >= 0) i = j;
+  }
   return i;
+}
+// During Foundation, the next unticked Foundation run from this week on.
+function nextFndId(){
+  const f = fnd(), fk = fndWeekNow(); if(!f || fk > f.weeks) return "";
+  const ft = state.ftick || {}, sched = fndSchedule();
+  for(let k = Math.max(1, fk); k <= f.weeks; k++){ const s = fndSessions(sched[k-1]).find(x => !ft[x.id]); if(s) return s.id; }
+  return "";
 }
 function updateNext(){
   const b = $("nextRun"); if(!b) return;
+  const fn = nextFndId();
+  if(fn){
+    const k = fn.slice(1, fn.indexOf("_")), s = fndSessions(fndSchedule()[k-1]).find(x => x.id === fn);
+    b.hidden = false; b.dataset.target = fn;
+    b.innerHTML = `<small>Next run \u00b7 Foundation week F${k}</small>\u25b6 Run F${k}.${fn.slice(-1)} \u00b7 ${esc(s.title)}`;
+    return;
+  }
   const i = nextRunIndex();
   if(i < 0){ b.hidden = true; return; }
+  b.dataset.target = "s" + i;
   const s = PROGRAM[i];
   const where = s.w===0 ? "Before you start" : `Week ${s.w}`;
   b.hidden = false;
@@ -754,7 +1209,7 @@ function updateNext(){
   b.innerHTML = `<small>Next run \u00b7 ${esc(where)}</small>\u25b6 ${esc(s.w===0 ? s.title : runLabel(s) + " \u00b7 " + s.title)}`;
 }
 $("nextRun").addEventListener("click", ()=>{
-  const i = +$("nextRun").dataset.i, box = $("s"+i); if(!box) return;
+  const box = $($("nextRun").dataset.target || ""); if(!box) return;
   const row = box.closest(".sess"); if(!row) return;
   const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   row.scrollIntoView({behavior: calm ? "auto" : "smooth", block:"start"});
@@ -770,12 +1225,12 @@ function updateStrip(){
     `<span class="n">${km2(p.week)}<small>${weekName(weekOffset)}</small></span>`;
   $("stripFill").style.width = p.pct + "%";
   $("stripPct").textContent = p.pct + "%";
-  updateNext();
+  updateNext(); renderPlanNow();
   $("wkLabel").innerHTML = `${weekName(weekOffset)}<small>${fmtDay(w.start)} \u2013 ${fmtDay(w.last)}</small>`;
   $("wkPrev").disabled = weekOffset <= min;
   $("wkNext").disabled = weekOffset >= 0;
   $("wkRuns").innerHTML = p.list.length
-    ? p.list.map(r => `<div class="wkrun"><span><span class="wkw">${r.s.w===0?"Before you start":"Week "+r.s.w} \u00b7 ${esc(runLabel(r.s))} \u00b7 ${esc(r.s.title)}</span>${esc(r.s.work)}</span><span class="wkkm">${km2(r.km)} km</span><button type="button" data-share="${r.i}" aria-label="Share this run">\u2b06 Share</button></div>`).join("")
+    ? p.list.map(r => `<div class="wkrun"><span><span class="wkw">${r.s.w===0?"Before you start":"Week "+r.s.w} \u00b7 ${esc(r.s.run === "Extra" ? "Extra" : runLabel(r.s))} \u00b7 ${esc(r.s.title)}</span>${esc(r.s.work)}</span><span class="wkkm">${km2(r.km)} km</span>${r.i == null ? "" : `<button type="button" data-share="${r.i}" aria-label="Share this run">\u2b06 Share</button>`}</div>`).join("")
     : `<p class="wkempty">${weekOffset===0 ? "No distances logged yet this week." : "No distances logged that week."}</p>`;
 }
 
@@ -1165,7 +1620,7 @@ function buildPDF(){
     if (span) cell(colX[1], cells); else cells.forEach((c, ci) => cell(colX[ci+1], c));
     y += 11.6;
   };
-  zoneRow("hr", "Zone 2 HR", "Zone 2 runs", hr ? [hr.text, "All weeks, stay at or below " + hr.high] : ["Enter age in app", ""], true);
+  zoneRow("hr", "Zone 2 HR", "Zone 2 runs", hr ? [hr.text, "All weeks, walk if you go over " + hr.high] : ["Enter age in app", ""], true);
   for (const z of ["aer","lt","vo2"]) {
     const v = s => { if (!s) return ["Enter test in app",""]; const p = pace(s[z]); return [p.main + " /km", p.fast + "-" + p.slow + " /km"]; };
     zoneRow(z, ZONES[z].name, ZONES[z].desc, BL.map((b,bi) => { const d = parseFloat(state[b.field]);
@@ -1370,7 +1825,7 @@ function buildEvents(fromWeek, toWeek, includeTest){
     const age = Number(state.age), hr = validAge(age) ? zone2(age, state.maf) : null;
     if(s.zone==="hr"){
       title = `${ZONE_ICON.hr} ${s.title} – ${s.work}${hr?" @ "+hr.text:""}`;
-      desc.push(hr ? `Zone 2 heart rate: ${hr.text}. Stay at or below ${hr.high} bpm (Maffetone MAF).` : "Enter your age in the app to see your Zone 2 heart rate.");
+      desc.push(hr ? `Zone 2 heart rate: ${hr.text}. Stay between ${hr.low} and ${hr.high} bpm; walk if you go over ${hr.high} (Maffetone MAF, 180 \u2212 age \u00b1 5).` : "Enter your age in the app to see your Zone 2 heart rate.");
     } else if(s.zone){
       const p = sp ? pace(sp[s.zone]) : null;
       title = `${ZONE_ICON[s.zone]} ${s.title} – ${s.work}${p?" @ "+p.main+"/km":""}`;
@@ -1411,7 +1866,8 @@ function updateSummaries(){
   const nm = (state.name||"").trim();
   $("youSum").textContent = [nm, state.test ? state.test+" m test" : ""].filter(Boolean).join(" \u00b7 ") || "Add your name and 6-min test result";
   const gz = goNumber();
-  $("speedSum").textContent = "Target pace per km for each zone" + (gz ? ` \u00b7 go HR ${gz} bpm` : "");
+  const ffv = state.test1 ? fatigue(parseFloat(state.test1), latest6()) : null;
+  $("speedSum").textContent = "Target pace per km for each zone" + (gz ? ` \u00b7 go HR ${gz} bpm` : "") + (ffv && !ffv.err ? ` \u00b7 priority: ${ffv.pri.toLowerCase()}` : "");
   $("sendSum").textContent = state.sent ? `✓ Sent: ${state.sent}` : "Not sent yet";
   const d = state.days.length===3 ? state.days.map(i=>DAY_NAMES[i]).join(" · ") : "Choose 3 days";
   const st = state.start ? parseISO(state.start).toLocaleDateString(undefined,{day:"numeric",month:"short"}) : "";
@@ -1457,22 +1913,18 @@ if(!state.start){ state.start = toISO(nextMonday()); save(state); }
 $("startDate").value = state.start;
 renderDays();
 renderCoaches();
+if(!hasPlan()) customOpen = true;
 renderProgPick();
 $("progPick").addEventListener("click", async e=>{
   const btn = e.target.closest && e.target.closest("[data-prog]");
   let k = btn && btn.dataset.prog;
   if(!k) return;
   if(k === "custom"){
-    // The Custom button opens and closes the setup. If they've built a custom plan
-    // but are on another program, the first tap switches back to it.
-    const ck = state.custom && state.custom.n ? `c${state.custom.n}${state.custom.level}${state.custom.x ? "x" : ""}` : "";
-    if(!ck || PROG.custom || customOpen){
-      customOpen = !customOpen;
-      renderProgPick();
-      if(customOpen && !ck) $("raceDate").focus();
-      return;
-    }
-    k = ck; ensureProgram(k);
+    // One plan button: opens and closes the race-date setup.
+    customOpen = !customOpen;
+    renderProgPick();
+    if(customOpen && !hasPlan()) $("raceDate").focus();
+    return;
   }
   if(k !== state.prog && (Object.keys(state.ticks).length || Object.keys(state.km).length)){
     const kept = state.store[k] && (Object.keys(state.store[k].ticks||{}).length || Object.keys(state.store[k].km||{}).length);
@@ -1486,17 +1938,18 @@ $("progPick").addEventListener("click", async e=>{
 
 $("raceDate").addEventListener("input", previewCustom);
 $("raceDate").addEventListener("change", previewCustom);
-$("cbStart").addEventListener("input", previewCustom);
-$("cbStart").addEventListener("change", previewCustom);
+document.querySelectorAll('input[name="fndq"]').forEach(r => r.addEventListener("change", previewCustom));
 $("customGo").addEventListener("click", async ()=>{
-  const pre = customFromRace($("raceDate").value);
-  const r = customFromRace($("raceDate").value, pre.far ? $("cbStart").value : ""), lv = $("level").value;
+  const r = customFromRace($("raceDate").value), lv = $("level").value;
   if(r.err){ const m = $("customMsg"); m.className = "cbmsg bad"; m.textContent = r.err; return; }
   const key = `c${r.n}${lv}${r.early ? "x" : ""}`;
   if(key !== state.prog && (Object.keys(state.ticks).length || Object.keys(state.km).length)){
     if(!(await askConfirm(`Switch to a ${r.n}-week custom plan?\nYour ${progName(PROG)} ticks and distances are kept. Switch back any time to see them.`, "Switch", "Cancel"))) return;
   }
+  const track = (document.querySelector('input[name="fndq"]:checked') || {}).value || "b";
+  const keepF = state.custom && state.custom.fnd && r.far && state.custom.fnd.from === toISO(r.from) ? state.custom.fnd : null;
   state.custom = {race: $("raceDate").value, level: lv, start: toISO(r.start), n: r.n, x: !!r.early};
+  if(r.far) state.custom.fnd = {from: toISO(r.from), weeks: r.fw, track: keepF && keepF.track === track ? keepF.track : track};
   state.start = toISO(r.start);           // the calendar starts where the plan does
   if($("startDate")) $("startDate").value = state.start;
   ensureProgram(key);
