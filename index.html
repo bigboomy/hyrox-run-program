@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>@boomwilliams – HYROX Running Program</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14161A">
@@ -16,16 +16,17 @@
 <style>
 :root{
   --brand:#E4B700; --on-brand:#14161A;
-  --bg:#FFFFFF; --soft:#F2F3F5; --ink:#14161A; --muted:#5E6878; --rule:#D7DAE0;
-  --aer:#1F8A8A; --lt:#A8850A; --vo2:#D9412B; --done:#2E7D4F; --focus:#2F6FEB;
+  --bg:#FFFFFF; --soft:#F2F3F5; --ink:#14161A; --muted:#566070; --rule:#D7DAE0;
+  --gold-ink:#7A5F00; --field:#8A93A1; color-scheme:light;   /* gold-ink: readable gold for text */
+  --aer:#17696A; --lt:#7A5F00; --vo2:#B3301C; --done:#226B40; --focus:#2F6FEB;
   --aer-bg:#E3F2F2; --lt-bg:#FBF1D2; --vo2-bg:#FBE4E0;
-  --hr:#2E8B57; --hr-bg:#E2F3E8;
+  --hr:#226B40; --hr-bg:#E2F3E8;
   --go:#8A4FA8; --go-bg:#F1E6F6;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --brand:#E4B700; --on-brand:#14161A;
-    --bg:#14181F; --soft:#1D2430; --ink:#E8ECF2; --muted:#9AA4B3; --rule:#2E3747;
+    --bg:#14181F; --soft:#1D2430; --ink:#E8ECF2; --muted:#A3ADBC; --rule:#36404F; --gold-ink:#E4B700; --field:#6B7789; color-scheme:dark;
     --aer:#4CC0C0; --lt:#F0B63C; --vo2:#FF6B55; --done:#5BC08A; --focus:#7AA7FF;
     --aer-bg:#16302F; --lt-bg:#33290F; --vo2-bg:#3A1F1B;
     --hr:#5BC08A; --hr-bg:#173323;
@@ -34,7 +35,7 @@
 }
 :root[data-theme="dark"]{
   --brand:#E4B700; --on-brand:#14161A;
-  --bg:#14181F; --soft:#1D2430; --ink:#E8ECF2; --muted:#9AA4B3; --rule:#2E3747;
+  --bg:#14181F; --soft:#1D2430; --ink:#E8ECF2; --muted:#A3ADBC; --rule:#36404F; --gold-ink:#E4B700; --field:#6B7789; color-scheme:dark;
   --aer:#4CC0C0; --lt:#F0B63C; --vo2:#FF6B55; --done:#5BC08A; --focus:#7AA7FF;
   --aer-bg:#16302F; --lt-bg:#33290F; --vo2-bg:#3A1F1B;
   --hr:#5BC08A; --hr-bg:#173323;
@@ -47,10 +48,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Barlow",s
 .wrap{max-width:760px;margin:0 auto;padding:28px 18px 64px}
 h1,h2,h3,.cond{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;letter-spacing:.01em}
 .brand{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 6px}
-.brand img{width:48px;height:auto;flex:none;display:block}
-h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1;margin:0;font-weight:800;color:var(--brand)}
+.brand img{width:56px;height:auto;flex:none;display:block}
+h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1;margin:0;font-weight:800;color:var(--ink)}
 .lede{color:var(--muted);margin:0 0 24px;max-width:60ch}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 
 /* inputs */
@@ -164,9 +165,6 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .status.ok{color:var(--done)} .status.bad{color:var(--vo2)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .cal{display:block;border:1px solid var(--rule);border-radius:10px;padding:14px;margin:12px 0 0}
-.cal:not([open]){display:none}
-.actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0}
-.actions .btn{padding:11px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal h3{margin:0 0 2px;font-size:1.3rem}
 .cal p{margin:0 0 10px;font-size:.85rem;color:var(--muted)}
 .days{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px;border:0;padding:0}
@@ -191,15 +189,6 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .sum-s{flex-basis:100%;font-size:.85rem;color:var(--muted);order:3}
 .fold[open]>summary{margin-bottom:10px}
 @media(max-width:430px){.grp .lane,.grp .lanehead{grid-template-columns:92px 1fr 1fr}.grp .lane{padding:12px 8px 12px 10px}.grp .lanehead{padding:0 8px 4px 10px}.grp .lane .z{font-size:1.05rem;padding-left:4px}.grp .lane .p{font-size:1.5rem}.grp .lane .p.na{font-size:.95rem}}
-.foldrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 18px;align-items:stretch}
-.foldrow>section{display:flex}
-.foldrow>section>.grp{flex:1;min-width:0}
-.foldrow .grp>summary .sum-t{flex:1 1 0;min-width:0}
-.foldrow:has(details[open]){grid-template-columns:1fr}
-.foldrow .grp{margin:0}
-.foldrow:not(:has(details[open])) .sum-t{font-size:1.05rem}
-.foldrow:not(:has(details[open])) .grp{padding:12px}
-.foldrow:not(:has(details[open])) .sum-s{font-size:.75rem}
 .grp{display:block;border:1px solid var(--rule);border-radius:10px;padding:14px;margin:0 0 18px;background:var(--soft)}
 .mafbox{grid-column:1/-1;border:2px solid var(--rule);border-radius:8px;padding:9px 12px;background:var(--soft)}
 .mafbox>summary{font-size:.9rem}
@@ -240,7 +229,7 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .locked .lane.vo2 .p,
 .locked .sess .pace b,
 .locked .sess .pace span{filter:blur(7px);user-select:none;pointer-events:none}
-.locked .cal,.locked #calToggle,.locked #pdf,.locked .sh{display:none!important}
+.locked .cal,.locked #calToggle,.locked #pdf,.locked #mShare,.locked .sh{display:none!important}
 .lockmsg{border:2px solid var(--brand);background:var(--soft);border-radius:10px;padding:12px 14px;margin:0 0 14px;font-size:.9rem}
 .lockmsg b{display:block;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.25rem;margin-bottom:2px}
 body:not(.locked) .lockmsg{display:none}
@@ -255,7 +244,7 @@ body:not(.locked) .lockmsg{display:none}
 .coach input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
 .coachclear{padding:6px 10px;font-size:.85rem}
 .logbox{grid-column:1/-1;margin-top:6px;border-top:1px dashed var(--rule);padding-top:8px}
-.logbox>summary{list-style:none;cursor:pointer;font-size:1.2rem;font-weight:600;color:var(--brand);display:flex;align-items:center;gap:8px;padding:4px 0}
+.logbox>summary{list-style:none;cursor:pointer;font-size:1.2rem;font-weight:600;color:var(--gold-ink);display:inline-flex;align-items:center;gap:8px;padding:4px 0;min-height:44px}
 .logbox>summary::-webkit-details-marker{display:none}
 .logbox>summary::before{content:"▸";transition:transform .15s}
 .logbox[open]>summary::before{transform:rotate(90deg)}
@@ -393,7 +382,7 @@ body.locked .strip{display:none}
 .ihelp small{color:var(--muted)}
 footer{margin-top:40px;font-size:.8rem;color:var(--muted);border-top:1px solid var(--rule);padding-top:12px}
 footer .credits{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.25rem;font-weight:700;color:var(--ink);margin:0 0 6px}
-footer .ig{display:inline-flex;align-items:center;gap:5px;color:var(--brand);text-decoration:none;border-bottom:2px solid transparent}
+footer .ig{display:inline-flex;align-items:center;gap:5px;color:var(--gold-ink);text-decoration:none;border-bottom:2px solid transparent}
 footer .ig:hover,footer .ig:focus-visible{border-bottom-color:var(--brand)}
 footer .small{margin:0}
 .printhead{display:none}
@@ -406,6 +395,132 @@ footer .small{margin:0}
   .week h2 .src{display:none}
 }
 @media (prefers-reduced-motion:no-preference){ .sess input{transition:transform .1s} .sess input:active{transform:scale(.9)} }
+
+/* ---- readable fields: typed values are dark and bold, examples are light ---- */
+input,select{color:var(--ink)}
+.inputs input,.calrow input[type=date],.logrow input,.fchk .fchkin input,.custombox select,.racein select{color:var(--ink);background:var(--bg);border-color:var(--field)}
+.inputs input,.logrow input,.custombox select,.racein select{font-weight:600}
+::placeholder{color:var(--muted);opacity:1;font-weight:400!important}
+.inputs input:placeholder-shown,.logrow input:placeholder-shown{background:var(--soft);border-style:dashed}
+.inputs input[type=date]{border-style:solid;background:var(--bg)}
+.consent{padding:8px 0;margin:4px 0 8px;font-size:.95rem;gap:12px}
+.consent input{width:24px;height:24px;margin:0;flex:none}
+.coach span,.coachclear,.feel,.fndopts label{min-height:44px}
+.coach span{display:inline-flex;align-items:center;gap:4px}
+.more,.wkrun button,.strip .shp,.sess .sh,.hrdevs button,.logrow input{min-height:44px;min-width:44px}
+.ffrow small{font-size:.8rem!important}
+.wknav button{width:44px;height:44px}
+.howto>summary,.hrhelp>summary{min-height:44px;display:inline-flex;align-items:center;gap:4px}
+.lane .z small,.strip .n small,.spec .k,.hrk{font-size:.75rem!important}
+.lane .p span{font-size:.85rem!important}
+.racelist{border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--bg)}
+.racelist>div{display:grid;grid-template-columns:3.6rem 3.6rem minmax(0,1fr);align-items:center;padding:7px 12px}
+.racelist>div+div{border-top:1px solid var(--rule)}
+.racelist b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.4rem;line-height:1.1}
+.racelist span:first-child{color:var(--muted)}
+
+/* ---- tabs ---- */
+.wrap{padding:18px max(18px,env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.ptitle{font-size:2.2rem;font-weight:800;line-height:1;margin:6px 0 14px}
+.sum-s{margin:0 0 10px}
+#youBox>.sum-t{margin:0}
+.lockmsg .btn{display:block;margin-top:10px;min-height:44px}
+.backbtn{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 12px 0 0;border:0;background:transparent;font-weight:600;cursor:pointer;color:var(--gold-ink)}
+.backbtn svg,.tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.locked .panel[data-panel=setup] .backbtn{display:none}
+.milestone{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:0 0 18px;font-family:"Barlow Condensed",Arial,sans-serif;font-weight:700;font-size:1.35rem;line-height:1.15}
+.milestone small{display:block;font:500 .85rem "Barlow",Arial,sans-serif;color:var(--muted)}
+.btn{min-height:44px}
+.btn:active,.tabbar button:active,.sheet button:active,.wkbtns button:active{transform:scale(.97)}
+@media screen{
+  .panel{display:none}
+  body[data-tab=setup] [data-panel=setup],body[data-tab=paces] [data-panel=paces],body[data-tab=prog] [data-panel=prog],
+  body[data-tab=cal] [data-panel=cal],body[data-tab=backup] [data-panel=backup],body[data-tab=week] [data-panel=week]{display:block}
+  body[data-tab=setup] .lockmsg,body[data-tab=backup] .lockmsg{display:none}
+  body:not([data-tab=setup]) h1{font-size:1.15rem;font-weight:700;color:var(--muted)}
+  body:not([data-tab=setup]) .brand img{width:36px}
+  .week:not(.sel),.week>h2,.fndhead h2{display:none}
+  .fndhead{display:none}
+  .fndhead.sel{display:block}
+  .week{margin-top:0}
+}
+.wkhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:4px 0 10px}
+.wh-sub{margin:0;font-size:.9rem;color:var(--muted)}
+.wh-t{margin:0;font-size:2.4rem;font-weight:800;line-height:1}
+.wh-t small{font-size:1.35rem;font-weight:600;color:var(--muted)}
+.wh-r{text-align:right;font-size:.85rem;color:var(--muted);white-space:nowrap}
+.wh-r b{display:block;font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.75rem;line-height:1;color:var(--ink)}
+.track .fill{height:100%;background:var(--brand);border-radius:5px}
+.whtrack{height:8px;border-radius:5px;background:var(--rule);overflow:hidden}
+.wkpick{overflow-x:auto;scrollbar-width:none;margin:12px -18px 10px;padding:3px 18px;-webkit-overflow-scrolling:touch}
+.wkpick::-webkit-scrollbar{display:none}
+.wkrail{position:relative;display:inline-block;background:var(--soft);border-radius:24px}
+.wkbtns{position:relative;display:flex}
+.wkpill{position:absolute;left:0;top:0;width:52px;height:48px;border-radius:24px;background:var(--brand)}
+.wkbtns button{width:52px;height:48px;flex:none;border:0;padding:0;background:transparent;border-radius:24px;cursor:pointer;font-family:"Barlow Condensed",Arial,sans-serif;font-weight:700;font-size:1.25rem;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.wkbtns button.now{box-shadow:inset 0 0 0 2px var(--field)}
+.wkbtns button.on{color:var(--on-brand);box-shadow:none}
+.wkbtns i{width:5px;height:5px;border-radius:50%;background:transparent}
+.wkbtns .all i{background:var(--done)}
+.wkbtns .on.all i{background:var(--on-brand)}
+.plannow{border:0;padding:0;margin:0 0 10px}
+.plannow p{margin:0 0 4px}
+.plannow .btn{margin:4px 0}
+
+/* ---- run rows ---- */
+.sess{grid-template-columns:42px minmax(0,1fr) auto}
+.sess.min{min-height:58px}
+.sess.min,.sess.min.bonus,.sess.min.test{padding-top:5px;padding-bottom:5px}
+.sess input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:32px;height:32px;margin:4px 0 0;border:2px solid var(--muted);border-radius:50%;background:transparent;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sess.min input[type=checkbox]{margin:0}
+.sess input[type=checkbox]::after{content:"";position:absolute;inset:-9px}
+.sess input[type=checkbox]::before{content:"";position:absolute;left:6px;top:6px;width:16px;height:9px;box-sizing:border-box;border:solid var(--bg);border-width:0 0 3.5px 3.5px;transform:rotate(-45deg);clip-path:inset(-2px 102% -2px -2px)}
+.sess input[type=checkbox]:checked{background:var(--done);border-color:var(--done)}
+.sess input[type=checkbox]:checked::before{clip-path:inset(-2px)}
+.sess .info{grid-column:1/-1;margin-top:4px}
+.sess.min .info,.sess.min .golog{display:none}
+.sess .howto{grid-column:1/-1;margin-top:0}
+.golog{grid-column:1/-1;justify-self:start;margin-top:6px}
+.sess .note{font-size:.95rem}
+.sess .spec{font-size:.95rem}
+.sess .pace .pill{color:var(--c);font-size:.8rem}
+
+/* ---- bottom bar, sheet, message ---- */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--rule);padding:5px 8px calc(5px + env(safe-area-inset-bottom))}
+.tabrow{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:520px;margin:0 auto}
+.tabbar button{position:relative;height:52px;padding:0;border:0;background:transparent;font-size:.8rem;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabpill{position:absolute;left:0;top:0;width:25%;height:52px;border-radius:12px;background:var(--lt-bg)}
+body.kb .tabbar,body.kb .toast{display:none}
+.sheetwrap{position:fixed;inset:0;z-index:25;background:rgba(10,12,16,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(72px + env(safe-area-inset-bottom))}
+.sheet{width:100%;max-width:520px;max-height:100%;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--rule);border-radius:16px;padding:14px;transform-origin:88% 100%}
+.sheet>.sum-s{margin:6px 0 12px}
+.sheetgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sheetgrid>button:not(.btn):not(.danger){min-height:50px;text-align:left;padding:6px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--soft);font-weight:600;cursor:pointer}
+.clearbox{border-top:1px solid var(--rule);margin-top:12px;padding-top:8px}
+.clearbtn{min-height:44px;width:100%;text-align:left;padding:0 14px;border:0;background:transparent;font-weight:600;color:var(--vo2);cursor:pointer}
+#clearAsk p{margin:2px 14px 10px;font-size:.95rem}
+.danger{min-height:44px;border:1px solid var(--vo2);border-radius:8px;background:transparent;color:var(--vo2);font-weight:600;cursor:pointer}
+.sendbtn{position:relative;overflow:hidden;width:100%;min-height:50px;font-size:1.05rem}
+.sendbtn>span{position:relative}
+.sendbtn::before{content:"";position:absolute;inset:0;background:rgba(255,255,255,.45);transform:scaleX(0);transform-origin:left}
+.sendbtn.busy{opacity:1;cursor:progress}
+.sendbtn.busy::before{transform:scaleX(.88)}
+.sendbtn.sent{background:var(--hr-bg);color:var(--done);opacity:1}
+.status{display:block;margin:8px 0 0}
+.toast{position:fixed;z-index:60;left:16px;right:16px;bottom:calc(74px + env(safe-area-inset-bottom));max-width:488px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:4px 6px 4px 16px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}
+.toast button{min-width:72px;min-height:44px;border:0;background:transparent;font-weight:600;text-decoration:underline;cursor:pointer}
+@media (prefers-reduced-motion:no-preference){
+  .wkpill,.tabpill{transition:transform .32s cubic-bezier(.3,1.25,.5,1)}
+  .fill{transition:width .45s ease-out}
+  .sess input[type=checkbox]{transition:background .2s,border-color .2s}
+  .sess input[type=checkbox]:checked::before{transition:clip-path .26s ease-out .06s}
+  .sendbtn.busy::before{transition:transform 6s cubic-bezier(.1,.7,.3,1)}
+  .sheetwrap:not([hidden]) .sheet{animation:sheetin .24s cubic-bezier(.2,.9,.3,1)}
+  .toast:not([hidden]){animation:toastin .2s ease-out}
+}
+@media (prefers-reduced-motion:reduce){.sess.flash{animation:none}}
+@keyframes sheetin{from{transform:scale(.6);opacity:0}}
+@keyframes toastin{from{transform:translateY(12px);opacity:0}}
 
 @media print{ .watbox{display:none!important}
   @page{size:A4 portrait;margin:12mm}
@@ -421,7 +536,10 @@ footer .small{margin:0}
   .week{margin-top:12px}
   .week h2{font-size:15pt}
   .sess{padding:5px 0;break-inside:avoid}
-  .mini{display:none}
+  .mini,.golog,.extras{display:none!important}
+  .sess{grid-template-columns:34px minmax(0,1fr) auto}
+  .sess input[type=checkbox]{width:22px;height:22px}
+  .sess input[type=checkbox]::before{left:4px;top:4px;width:11px;height:6px;border-width:0 0 2.5px 2.5px}
   .sess .work{font-size:12pt}
   .sess .pace b{font-size:12pt}
   .pill,.lane::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -432,23 +550,55 @@ footer .small{margin:0}
 <main class="wrap">
   <div class="brand">
     <h1 id="title">HYROX Running Program</h1>
-    <img src="logo-gold.png" alt="@boomwilliams" width="48" height="77" onerror="this.remove()">
+    <img src="logo-bot.svg" alt="" width="56" height="56" onerror="this.remove()">
   </div>
-  <p class="lede">Enter your race date and 6-minute test distance, and every session gets its target pace. Your entries and ticks stay saved on this device.</p>
   <p class="printhead" id="printhead"></p>
+
+  <div class="lockmsg noprint" id="lockMsg">
+    <b>Unlock your paces</b>
+    Add your race date and details to see your target paces, calendar and PDF.
+    <button class="btn" type="button" data-tab="setup">Add my details</button>
+  </div>
+
+  <section class="panel noprint" data-panel="setup" aria-label="Your plan and details">
+  <button class="backbtn noprint" type="button" data-tab="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>This week</button>
+  <p class="lede">Your race date sets the length of your plan. Your 6-minute test sets the paces. Everything stays saved on this device.</p>
   <div class="install" id="install" hidden>
     <button class="btn" id="installBtn" type="button">📲 Add to Home Screen</button>
     <div class="ihelp" id="ihelp" hidden></div>
   </div>
 
-  <div class="lockmsg" id="lockMsg">
-    <b>🔒 Unlock your paces</b>
-    Your program structure is below. Enter your details and tap <b style="display:inline;font-size:1rem">Unlock my program</b> to reveal your session paces, calendar export and PDF.
-  </div>
+  <section class="progsel" aria-label="Your plan">
+    <div id="progPick"></div>
+    <div class="custombox" id="customBox" hidden>
+      <p class="cbintro">Enter your race date and the app builds your plan, counting back from race week (8–16 weeks).</p>
+      <div class="inputs cbgrid">
+        <label>Race date
+          <input type="date" id="raceDate">
+        </label>
+        <fieldset class="full fndq" id="fndWrap" hidden>
+          <legend>Can you run 30 minutes without stopping?</legend>
+          <div class="fndopts">
+            <label><input type="radio" name="fndq" value="m"> Yes</label>
+            <label><input type="radio" name="fndq" value="b" checked> Not yet</label>
+          </div>
+          <span class="hint">Your race is more than 16 weeks away, so you start with a Foundation phase. Not yet → run/walk building to 30 minutes. Yes → easy runs plus one light fartlek or hill session.</span>
+        </fieldset>
+        <label>Running background
+          <select id="level">
+            <option value="n">New to running</option>
+            <option value="r">Regular runner</option>
+            <option value="e">Experienced</option>
+          </select>
+        </label>
+      </div>
+      <p class="cbmsg" id="customMsg" role="status"></p>
+      <button class="btn" id="customGo" type="button">Build my plan</button>
+    </div>
+  </section>
 
-  <div class="foldrow">
-  <details class="fold grp" id="youBox">
-    <summary><span class="sum-t">👤 Your details &amp; test result</span><span class="sum-s" id="youSum"></span></summary>
+  <div class="grp" id="youBox">
+    <h3 class="sum-t">Your details and test results</h3><p class="sum-s" id="youSum"></p>
   <section class="inputs" aria-label="Your test results">
     <div class="row2 nameage">
       <label>Athlete name
@@ -507,12 +657,15 @@ footer .small{margin:0}
     </fieldset>
     <label class="trap" aria-hidden="true">Website <input id="website" type="text" tabindex="-1" autocomplete="off"></label>
     <label class="consent"><input id="consent" type="checkbox"> <span>I agree to share my name, email and test results with my coach for this program.</span></label>
-    <button class="btn" id="send" type="button">Save my results</button><span class="status" id="sendStatus" role="status"></span>
+    <button class="btn sendbtn" id="send" type="button"><span>Save my results</span></button><span class="status" id="sendStatus" role="status"></span>
   </details>
-  </details>
-  <section aria-label="Your training zones">
-    <details class="fold grp" id="speedBox">
-      <summary><span class="sum-t">🏃 Your run speeds</span><span class="sum-s" id="speedSum"></span></summary>
+  </div>
+  </section>
+
+  <section class="panel" data-panel="paces" aria-label="Your paces">
+    <h2 class="ptitle">Your paces</h2>
+    <div class="grp" id="speedBox">
+      <p class="sum-s" id="speedSum"></p>
     <div class="lanehead" id="laneHead"><span>Zone</span><span>Weeks 1–4</span><span>Weeks 5–14</span></div>
     <div class="lanes" id="lanes"></div>
     <p class="hint">Target pace per km, with the fast–slow range (±5% of speed) underneath. Zone 2 runs use heart rate (Maffetone MAF): 180 − age, adjusted for your training history. Your Zone 2 range is that number ± 5. If you go over the top, walk until you're back at the bottom, then run again. RPE is effort out of 10.</p>
@@ -559,83 +712,7 @@ footer .small{margin:0}
       </details>
       <div class="hrout" id="hrOut" role="status"></div>
     </details>
-    </details>
-  </section>
-  </div>
-
-  <section class="strip" id="strip" aria-label="Your progress">
-    <div class="plannow" id="planNow" hidden></div>
-    <button class="shp" id="shProg" type="button">⬆ Share</button>
-    <div class="nums" id="stripNums"></div>
-    <div class="trackrow"><div class="track"><div class="fill" id="stripFill" style="width:0%"></div></div><span class="tpct" id="stripPct">0%</span></div>
-    <div class="wknav">
-      <button type="button" id="wkPrev" aria-label="Earlier week">‹</button>
-      <span id="wkLabel" aria-live="polite"></span>
-      <button type="button" id="wkNext" aria-label="Later week">›</button>
     </div>
-    <div class="wkruns" id="wkRuns"></div>
-  </section>
-
-  <button class="btn nextbtn noprint" id="nextRun" type="button" hidden></button>
-
-  <div class="actions noprint">
-    <button class="btn" id="calToggle" type="button" aria-expanded="false" aria-controls="calBox">📅 Add</button>
-    <button class="btn" id="pdf" type="button">📄 PDF</button>
-    <button class="btn ghost" id="reset" type="button">Clear ticks</button>
-  </div>
-
-  <details class="fold cal" id="calBox">
-    <summary><span class="sum-t">📅 Add runs to your calendar</span><span class="sum-s" id="calSum"></span></summary>
-    <p>Pick 3 training days and your start date. Each run becomes an all-day event with its target pace.</p>
-    <fieldset class="days" id="days">
-      <legend>Training days (choose 3): Run 1 goes on the first day, Run 2 on the second, Run 3 on the third.</legend>
-    </fieldset>
-    <p class="warn" id="dayWarn" role="status"></p>
-    <div class="calrow">
-      <label>Week 1 starts
-        <input type="date" id="startDate">
-      </label>
-    </div>
-    <div class="calbtns">
-      <button class="btn" id="cal1" type="button">📅 Add test + Weeks 1–4</button>
-      <button class="btn ghost" id="cal2" type="button">📅 Add Weeks 5–14</button>
-    </div>
-    <p class="calmsg" id="calMsg" role="status"></p>
-  </details>
-
-  <div class="bar noprint">
-    <span class="progress" id="progress"></span>
-    <span class="calmsg" id="pdfMsg" role="status" style="flex-basis:100%;margin:0"></span>
-  </div>
-
-  <section class="progsel" aria-label="Your plan">
-    <div id="progPick"></div>
-    <div class="custombox" id="customBox" hidden>
-      <p class="cbintro">Enter your race date and the app builds your plan, counting back from race week (8–16 weeks).</p>
-      <div class="inputs cbgrid">
-        <label>Race date
-          <input type="date" id="raceDate">
-        </label>
-        <fieldset class="full fndq" id="fndWrap" hidden>
-          <legend>Can you run 30 minutes without stopping?</legend>
-          <div class="fndopts">
-            <label><input type="radio" name="fndq" value="m"> Yes</label>
-            <label><input type="radio" name="fndq" value="b" checked> Not yet</label>
-          </div>
-          <span class="hint">Your race is more than 16 weeks away, so you start with a Foundation phase. Not yet → run/walk building to 30 minutes. Yes → easy runs plus one light fartlek or hill session.</span>
-        </fieldset>
-        <label>Running background
-          <select id="level">
-            <option value="n">New to running</option>
-            <option value="r">Regular runner</option>
-            <option value="e">Experienced</option>
-          </select>
-        </label>
-      </div>
-      <p class="cbmsg" id="customMsg" role="status"></p>
-      <button class="btn" id="customGo" type="button">Build my plan</button>
-    </div>
-  </section>
 
   <details class="fold grp" id="raceBox">
     <summary><span class="sum-t">🏁 Race day run splits</span><span class="sum-s" id="raceSum"></span></summary>
@@ -655,9 +732,54 @@ footer .small{margin:0}
     </div>
     <div id="raceOut"></div>
   </details>
+  </section>
 
-  <details class="fold grp noprint" id="bkBox">
-    <summary><span class="sum-t">💾 Back up my progress</span><span class="sum-s" id="bkSum"></span></summary>
+  <section class="panel" data-panel="prog" aria-label="Your progress">
+    <h2 class="ptitle">Your progress</h2>
+  <section class="strip" id="strip" aria-label="Your progress">
+    <button class="shp" id="shProg" type="button">⬆ Share</button>
+    <div class="nums" id="stripNums"></div>
+    <div class="trackrow"><div class="track"><div class="fill" id="stripFill" style="width:0%"></div></div><span class="tpct" id="stripPct">0%</span></div>
+    <p class="progress" id="progress"></p>
+    <div class="wknav">
+      <button type="button" id="wkPrev" aria-label="Earlier week">‹</button>
+      <span id="wkLabel" aria-live="polite"></span>
+      <button type="button" id="wkNext" aria-label="Later week">›</button>
+    </div>
+    <div class="wkruns" id="wkRuns"></div>
+  </section>
+
+    <p class="milestone" id="milestone" hidden></p>
+  </section>
+
+  <section class="panel noprint" data-panel="cal" aria-label="Add runs to your calendar">
+    <button class="backbtn noprint" type="button" data-tab="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>This week</button>
+    <h2 class="ptitle">Add runs to your calendar</h2>
+  <div class="cal" id="calBox">
+    <p class="sum-s" id="calSum"></p>
+    <p>Pick 3 training days and your start date. Each run becomes an all-day event with its target pace.</p>
+    <fieldset class="days" id="days">
+      <legend>Training days (choose 3): Run 1 goes on the first day, Run 2 on the second, Run 3 on the third.</legend>
+    </fieldset>
+    <p class="warn" id="dayWarn" role="status"></p>
+    <div class="calrow">
+      <label>Week 1 starts
+        <input type="date" id="startDate">
+      </label>
+    </div>
+    <div class="calbtns">
+      <button class="btn" id="cal1" type="button">📅 Add test + Weeks 1–4</button>
+      <button class="btn ghost" id="cal2" type="button">📅 Add Weeks 5–14</button>
+    </div>
+    <p class="calmsg" id="calMsg" role="status"></p>
+  </div>
+  </section>
+
+  <section class="panel noprint" data-panel="backup" aria-label="Back up and restore">
+    <button class="backbtn noprint" type="button" data-tab="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>This week</button>
+    <h2 class="ptitle">Back up and restore</h2>
+  <div class="grp" id="bkBox">
+    <p class="sum-s" id="bkSum"></p>
     <p class="bkintro">Your plan, ticks and logs are saved on this device only. Save a backup file to move to a new phone, or in case your browser data gets cleared.</p>
     <div class="shrow">
       <button class="btn" id="bkSave" type="button">Save backup file</button>
@@ -667,9 +789,20 @@ footer .small{margin:0}
     <p class="calmsg" id="bkMsg" role="status"></p>
     <p class="hint" id="bkLast"></p>
     <p class="hint">On the new phone: open the app, tap Restore from file and pick the backup. It replaces whatever is on that phone.</p>
-  </details>
+  </div>
+  </section>
 
-  <div id="program"></div>
+  <section class="panel" data-panel="week" aria-label="Your runs">
+    <div class="wkhead noprint" id="wkHead">
+      <div><p class="wh-sub" id="whSub"></p><h2 class="wh-t" id="whTitle" aria-live="polite"></h2></div>
+      <div class="wh-r"><b id="whPct">0%</b><span id="whLbl">of plan done</span></div>
+    </div>
+    <div class="track whtrack noprint"><div class="fill" id="whFill"></div></div>
+    <div class="wkpick noprint" id="wkPick" role="group" aria-label="Choose a week"><div class="wkrail"><span class="wkpill" id="wkPill" aria-hidden="true"></span><div class="wkbtns" id="wkBtns"></div></div></div>
+    <div class="plannow noprint" id="planNow" hidden></div>
+    <button class="btn nextbtn noprint" id="nextRun" type="button" hidden></button>
+    <div id="program"></div>
+  </section>
 
   <div class="shmodal" id="shModal" hidden role="dialog" aria-modal="true" aria-label="Share this session">
     <div class="shcard">
@@ -728,6 +861,40 @@ footer .small{margin:0}
     </p>
     <p class="small">HYROX Running Program. Pace calculations use the Running Fatigue Factor method by aerobiccapacity.com. Zone 2 uses the Maffetone (MAF) method.</p>
   </footer>
+
+  <div class="toast noprint" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastUndo" hidden>Undo</button></div>
+
+  <div class="sheetwrap noprint" id="moreSheet" hidden>
+    <section class="sheet" role="dialog" aria-modal="true" aria-label="More">
+      <button class="btn sendbtn" id="mSend" type="button"><span>Send results to coach</span></button>
+      <p class="sum-s" id="mSendSum" role="status"></p>
+      <div class="sheetgrid">
+        <button type="button" id="calToggle" data-tab="cal">Add to calendar</button>
+        <button type="button" id="pdf">Save as PDF</button>
+        <button type="button" data-tab="paces" data-focus="raceBox">Race splits</button>
+        <button type="button" id="mShare">Share progress</button>
+        <button type="button" data-tab="setup" data-focus="youBox">My details</button>
+        <button type="button" data-tab="setup" data-focus="plan">Change my plan</button>
+        <button type="button" data-tab="backup">Back up or restore</button>
+        <button type="button" id="mInstall" data-tab="setup" data-focus="install" hidden>Add to Home Screen</button>
+      </div>
+      <div class="clearbox">
+        <button type="button" class="clearbtn" id="reset" aria-expanded="false" aria-controls="clearAsk">Clear all progress</button>
+        <div id="clearAsk" hidden>
+          <p id="clearMsg"></p>
+          <div class="sheetgrid"><button type="button" class="btn" id="clearBk">Save backup</button><button type="button" class="danger" id="clearGo">Clear anyway</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabbar noprint" aria-label="Main"><div class="tabrow">
+    <span class="tabpill" id="tabPill" aria-hidden="true"></span>
+    <button type="button" data-tab="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>This week</button>
+    <button type="button" data-tab="paces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l3 2M10 2h4"/></svg>Paces</button>
+    <button type="button" data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>Progress</button>
+    <button type="button" id="moreBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="moreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>
+  </div></nav>
 </main>
 
 <script src="app.js" defer></script>
