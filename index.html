@@ -335,6 +335,9 @@ body:not(.locked) .lockmsg{display:none}
 .artype legend{font-size:.85rem;color:var(--muted);padding:0 0 6px}
 .inputs.arin{margin:8px 0}
 .arrules{margin:8px 0;padding-left:18px}
+#bkBox{margin-top:12px}
+.bkintro{margin:0 0 10px;font-size:.9rem}
+#bkSum.due{color:var(--lt);font-weight:600}
 .progsel{margin:0 0 18px}
 .progsel h2{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.15rem;letter-spacing:.02em;text-transform:uppercase;margin:0 0 8px}
 #progPick{display:block}
@@ -651,6 +654,19 @@ footer .small{margin:0}
       </label>
     </div>
     <div id="raceOut"></div>
+  </details>
+
+  <details class="fold grp noprint" id="bkBox">
+    <summary><span class="sum-t">💾 Back up my progress</span><span class="sum-s" id="bkSum"></span></summary>
+    <p class="bkintro">Your plan, ticks and logs are saved on this device only. Save a backup file to move to a new phone, or in case your browser data gets cleared.</p>
+    <div class="shrow">
+      <button class="btn" id="bkSave" type="button">Save backup file</button>
+      <button class="btn ghost" id="bkLoad" type="button">Restore from file</button>
+      <input type="file" id="bkFile" accept=".json,application/json" hidden>
+    </div>
+    <p class="calmsg" id="bkMsg" role="status"></p>
+    <p class="hint" id="bkLast"></p>
+    <p class="hint">On the new phone: open the app, tap Restore from file and pick the backup. It replaces whatever is on that phone.</p>
   </details>
 
   <div id="program"></div>

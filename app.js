@@ -1961,9 +1961,67 @@ $("customGo").addEventListener("click", async ()=>{
   renderProgPick();
 });
 
+
+/* ============================ BACKUP & RESTORE ============================
+   Everything lives in this browser only. A backup file lets an athlete move to a new phone
+   or recover after clearing browser data. The file is the whole saved state, as JSON. */
+const BACKUP_APP = "hyrox-run-program";
+function backupName(){ const n = (state.name || "my").trim().replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my"; return `HYROX-run-${n}-${toISO(new Date())}.json`; }
+function daysSince(iso){ return iso ? Math.floor((mondayOf(new Date()) - mondayOf(parseISO(iso))) / (24*3600*1000)) : Infinity; }
+function renderBackup(){
+  const sum = $("bkSum"), msg = $("bkLast"); if(!sum) return;
+  const n = Object.values(state.ticks || {}).filter(Boolean).length + Object.values(state.ftick || {}).filter(Boolean).length;
+  const d = daysSince(state.lastBackup);
+  const stale = n >= 3 && d >= 28;
+  sum.textContent = state.lastBackup ? `Last saved ${fmtDay(parseISO(state.lastBackup))}${stale ? " \u00b7 time for a new backup" : ""}` : (n >= 3 ? "Not backed up yet \u00b7 save a copy" : "Keep a copy for a new phone");
+  sum.classList.toggle("due", stale || (!state.lastBackup && n >= 3));
+  msg.textContent = state.lastBackup ? `Last backup: ${fmtDay(parseISO(state.lastBackup))}.` : "";
+}
+async function saveBackup(){
+  const name = backupName();
+  state.lastBackup = toISO(new Date()); save(state);
+  const text = JSON.stringify({app: BACKUP_APP, v: 1, saved: new Date().toISOString(), state}, null, 1);
+  const bytes = new TextEncoder().encode(text);
+  try {
+    let dl = null;
+    try { dl = window.claude && await window.claude.use("downloads"); } catch(e){}
+    if(dl){ await dl.save({filename: name, data: bytes}); }
+    else {
+      const file = typeof File === "function" ? new File([bytes], name, {type:"application/json"}) : null;
+      if(file && navigator.canShare && navigator.canShare({files:[file]}) && /iphone|ipad|android/i.test(navigator.userAgent)){
+        await navigator.share({files:[file], title:"HYROX run backup"});
+      } else {
+        const url = URL.createObjectURL(new Blob([bytes], {type:"application/json"}));
+        const a = document.createElement("a"); a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+    }
+    $("bkMsg").textContent = "Saved. Keep the file somewhere safe (Files, Drive or email it to yourself).";
+  } catch(err){
+    if(err && (err.name === "AbortError" || err.code === "declined")){ $("bkMsg").textContent = ""; return; }
+    $("bkMsg").textContent = "Couldn\u2019t save the file. Try again.";
+  }
+  renderBackup();
+}
+async function restoreBackup(file){
+  const m = $("bkMsg");
+  let data;
+  try { data = JSON.parse(await file.text()); } catch(e){ m.textContent = "That file isn\u2019t a backup from this app."; return; }
+  if(!data || data.app !== BACKUP_APP || !data.state || typeof data.state !== "object"){ m.textContent = "That file isn\u2019t a backup from this app."; return; }
+  const st = data.state, when = data.saved ? fmtDay(new Date(data.saved)) : "an unknown date";
+  const n = Object.values(st.ticks || {}).filter(Boolean).length;
+  if(!(await askConfirm(`Restore the backup from ${when}${st.name ? " (" + st.name + ")" : ""}?\n${n} ticked session${n === 1 ? "" : "s"}. This replaces everything saved on this device.`, "Restore", "Cancel"))) return;
+  try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){ m.textContent = "Couldn\u2019t restore on this device."; return; }
+  location.reload();
+}
+$("bkSave").addEventListener("click", saveBackup);
+$("bkLoad").addEventListener("click", () => $("bkFile").click());
+$("bkFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) restoreBackup(f); });
+
 renderHr();
 render();
 updateCalHints();
+renderBackup();
 updateSummaries();
 applyLock();
 updateStrip();
