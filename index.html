@@ -6,7 +6,7 @@
 <script>try{var t=(JSON.parse(localStorage.getItem("hyroxRunProgram.v1"))||{}).theme;if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>@boomwilliams – HYROX Running Program</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#14161A">
+<meta name="theme-color" content="#0D1220">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HYROX Run Program">
@@ -16,29 +16,29 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --brand:#E4B700; --on-brand:#14161A;
-  --bg:#F2F3F5; --soft:#FFFFFF; --fill:#E4E6EA; --thumb:#FFFFFF; --ink:#14161A; --muted:#566070; --rule:#D7DAE0;
-  --gold-ink:#7A5F00; --field:#8A93A1; color-scheme:light;   /* gold-ink: readable gold for text */
-  --aer:#17696A; --lt:#7A5F00; --vo2:#B3301C; --done:#226B40; --focus:#2F6FEB;
-  --aer-bg:#E3F2F2; --lt-bg:#FBF1D2; --vo2-bg:#FBE4E0;
+  --brand:#FFC21A; --on-brand:#141B2D;
+  --bg:#F2F3F5; --soft:#FFFFFF; --fill:#E4E6EA; --thumb:#FFFFFF; --ink:#141B2D; --muted:#566070; --rule:#D7DAE0;
+  --tint:#FFF0C2; --gold-ink:#141B2D; --field:#8A93A1; color-scheme:light;   /* gold-ink: accent text; tint: pale accent background */
+  --aer:#17696A; --lt:#A8480F; --vo2:#B3301C; --done:#226B40; --focus:#2F6FEB;
+  --aer-bg:#E3F2F2; --lt-bg:#FCE8DA; --vo2-bg:#FBE4E0;
   --hr:#226B40; --hr-bg:#E2F3E8;
   --go:#8A4FA8; --go-bg:#F1E6F6;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --brand:#E4B700; --on-brand:#14161A;
-    --bg:#14181F; --soft:#1F2733; --fill:#303B4B; --thumb:#4B586C; --ink:#E8ECF2; --muted:#A3ADBC; --rule:#36404F; --gold-ink:#E4B700; --field:#6B7789; color-scheme:dark;
-    --aer:#4CC0C0; --lt:#F0B63C; --vo2:#FF6B55; --done:#5BC08A; --focus:#7AA7FF;
-    --aer-bg:#16302F; --lt-bg:#33290F; --vo2-bg:#3A1F1B;
+    --brand:#FFC21A; --on-brand:#141B2D;
+    --bg:#0D1220; --soft:#18213A; --fill:#283350; --thumb:#43506F; --ink:#EEF2F9; --muted:#A9B4CA; --rule:#2C3754; --tint:#2A3550; --gold-ink:#FFD766; --field:#6B7789; color-scheme:dark;
+    --aer:#4CC0C0; --lt:#FF9D5C; --vo2:#FF6B55; --done:#5BC08A; --focus:#7AA7FF;
+    --aer-bg:#16302F; --lt-bg:#3A2418; --vo2-bg:#3A1F1B;
     --hr:#5BC08A; --hr-bg:#173323;
     --go:#C99BE0; --go-bg:#2E1F38;
   }
 }
 :root[data-theme="dark"]{
-  --brand:#E4B700; --on-brand:#14161A;
-  --bg:#14181F; --soft:#1F2733; --fill:#303B4B; --thumb:#4B586C; --ink:#E8ECF2; --muted:#A3ADBC; --rule:#36404F; --gold-ink:#E4B700; --field:#6B7789; color-scheme:dark;
-  --aer:#4CC0C0; --lt:#F0B63C; --vo2:#FF6B55; --done:#5BC08A; --focus:#7AA7FF;
-  --aer-bg:#16302F; --lt-bg:#33290F; --vo2-bg:#3A1F1B;
+  --brand:#FFC21A; --on-brand:#141B2D;
+  --bg:#0D1220; --soft:#18213A; --fill:#283350; --thumb:#43506F; --ink:#EEF2F9; --muted:#A9B4CA; --rule:#2C3754; --tint:#2A3550; --gold-ink:#FFD766; --field:#6B7789; color-scheme:dark;
+  --aer:#4CC0C0; --lt:#FF9D5C; --vo2:#FF6B55; --done:#5BC08A; --focus:#7AA7FF;
+  --aer-bg:#16302F; --lt-bg:#3A2418; --vo2-bg:#3A1F1B;
   --hr:#5BC08A; --hr-bg:#173323;
   --go:#C99BE0; --go-bg:#2E1F38;
 }
@@ -108,7 +108,7 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .watbox .watmsg{margin-left:8px;font-size:.85rem;color:var(--muted)}
 .sess.min .watbox{display:none}
 .howto{grid-column:2/-1;font-size:.88rem;margin-top:2px}
-.howto>summary{cursor:pointer;color:var(--lt);font-weight:600;list-style:none;display:inline-block;padding:2px 0}
+.howto>summary{cursor:pointer;color:var(--gold-ink);font-weight:600;list-style:none;display:inline-block;padding:2px 0}
 .howto>summary::-webkit-details-marker{display:none}
 .howto>summary::after{content:" ▾"}
 .howto[open]>summary::after{content:" ▴"}
@@ -175,7 +175,7 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .hrintro{font-size:.85rem;color:var(--muted);margin:0 0 10px}
 .hrbox{display:block;border:1px solid var(--rule);border-radius:10px;padding:14px;margin:14px 0 26px}
 .hrhelp{margin:6px 0 2px;font-size:.9rem}
-.hrhelp>summary{cursor:pointer;color:var(--lt);font-weight:600;list-style:none;padding:4px 0}
+.hrhelp>summary{cursor:pointer;color:var(--gold-ink);font-weight:600;list-style:none;padding:4px 0}
 .hrhelp>summary::-webkit-details-marker{display:none}
 .hrhelp>summary::after{content:" \25b8"}
 .hrhelp[open]>summary::after{content:" \25be"}
@@ -210,7 +210,7 @@ body:not(.locked) .lockmsg{display:none}
 .logged{color:var(--done);font-weight:600}
 .planbtn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;border:1px solid var(--rule);border-radius:10px;background:var(--soft);padding:12px 14px;cursor:pointer;color:var(--ink)}
 .planbtn .pl-t{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.35rem;line-height:1.1}
-.planbtn .pl-c{align-self:center;color:var(--lt);font-weight:600;font-size:.9rem;white-space:nowrap}
+.planbtn .pl-c{align-self:center;color:var(--gold-ink);font-weight:600;font-size:.9rem;white-space:nowrap}
 .planbtn .pl-s{grid-column:1/-1;font-size:.85rem;color:var(--muted)}
 .planbtn[aria-expanded="true"]{border-bottom-left-radius:0;border-bottom-right-radius:0}
 .planbtn[aria-expanded="true"]+.custombox{margin-top:-1px;border-top-left-radius:0;border-top-right-radius:0}
@@ -226,7 +226,7 @@ body:not(.locked) .lockmsg{display:none}
 .plannow{border-bottom:1px dashed var(--rule);padding-bottom:10px;margin-bottom:10px}
 .plannow .pn-head{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:800;font-size:1.3rem;line-height:1.1}
 .plannow p{margin:4px 0 0;font-size:.9rem}
-.plannow .pn-status{color:var(--lt);font-weight:600}
+.plannow .pn-status{color:var(--gold-ink);font-weight:600}
 .plannow .pn-status.ok{color:var(--done)}
 .plannow .pn-ms{color:var(--muted)}
 .plannow .pn-ms .hrk{margin-right:6px}
@@ -238,7 +238,7 @@ body:not(.locked) .lockmsg{display:none}
 .week.fnd>h2 .phase{color:var(--hr)}
 .fndmeta{margin:0 0 4px;font-size:.85rem;color:var(--muted)}
 .fndstr{margin:0 0 6px;font-size:.85rem;background:var(--hr-bg);border-radius:8px;padding:6px 10px}
-.fndlast{font-size:.9rem;background:var(--lt-bg);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.fndlast{font-size:.9rem;background:var(--tint);border-radius:8px;padding:8px 10px;margin:8px 0 0}
 .note.why b{color:var(--hr)}
 .feelrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .feelrow .unit{width:100%;font-size:.85rem;color:var(--muted)}
@@ -281,7 +281,7 @@ body:not(.locked) .lockmsg{display:none}
 .nextbtn small{display:block;font-weight:500;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;opacity:.8}
 .nextbtn[hidden]{display:none}
 .sess.flash{animation:flash 1.6s ease-out}
-@keyframes flash{0%,40%{background:var(--lt-bg,#fff3c4)}100%{background:transparent}}
+@keyframes flash{0%,40%{background:var(--tint,#fff3c4)}100%{background:transparent}}
 .sess{scroll-margin-top:12px}
 .locked .nextbtn{display:none!important}
 .strip .trackrow{display:flex;align-items:center;gap:10px;margin-top:10px;clear:both}
@@ -301,9 +301,6 @@ body:not(.locked) .lockmsg{display:none}
 .wkrun button{background:transparent;border:1px solid var(--rule);border-radius:8px;color:var(--muted);padding:4px 10px;cursor:pointer}
 .wkempty{font-size:.85rem;color:var(--muted);margin:0;text-align:center}
 body.locked .strip{display:none}
-.sh{display:none}
-.sh.sh-below{display:block;margin:6px 0 0;grid-column:1/-1;justify-self:end;background:transparent;border:1px solid var(--rule);border-radius:8px;color:var(--muted);font-size:1.125rem;padding:6px 14px;cursor:pointer}
-.sh.sh-below:hover{color:var(--ink);border-color:var(--ink)}
 .shmodal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:18px;z-index:50}
 .shmodal[hidden]{display:none}
 .shcard{background:var(--bg);border-radius:14px;padding:16px;max-width:420px;width:100%;max-height:90vh;overflow:auto}
@@ -414,7 +411,7 @@ input,select{color:var(--ink)}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--rule);padding:5px 8px calc(5px + env(safe-area-inset-bottom))}
 .tabrow{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:520px;margin:0 auto}
 .tabbar button{position:relative;height:52px;padding:0;border:0;background:transparent;font-size:.8rem;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-.tabpill{position:absolute;left:0;top:0;width:25%;height:52px;border-radius:12px;background:var(--lt-bg)}
+.tabpill{position:absolute;left:0;top:0;width:25%;height:52px;border-radius:12px;background:var(--tint)}
 body.kb .tabbar,body.kb .toast{display:none}
 .sheetwrap{position:fixed;inset:0;z-index:25;background:rgba(10,12,16,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(72px + env(safe-area-inset-bottom))}
 .sendbtn{position:relative;overflow:hidden;width:100%;min-height:50px;font-size:1.05rem}
@@ -492,7 +489,8 @@ body.kb .tabbar,body.kb .toast{display:none}
 .lrow:active,.backbtn:active,.plain:active{opacity:.55}
 .btn{border-radius:14px;min-height:50px;font-size:1.05rem}
 .btn.ghost{background:var(--fill);color:var(--ink);border:0}
-.btn.tint,.logbox>summary,.golog{background:var(--lt-bg);color:var(--gold-ink)}
+.btn.tint,.logbox>summary,.golog{background:var(--tint);color:var(--gold-ink)}
+.logbox:not(:has(.logged))>summary{background:var(--brand);color:var(--on-brand)}   /* main action until the run is logged */
 .btn.danger{background:var(--vo2-bg);color:var(--vo2)}
 .plain{min-width:44px;min-height:44px;padding:0;border:0;background:transparent;font-weight:600;color:var(--gold-ink);cursor:pointer}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:14px}
@@ -513,6 +511,16 @@ body.kb .tabbar,body.kb .toast{display:none}
 .racelist{border:0;border-radius:14px;background:var(--soft);padding:0 14px}
 .racelist>div{padding:7px 0;grid-template-columns:3.9rem 4rem minmax(0,1fr)}
 .raceck{background:var(--soft)}
+.racein{margin:0 14px 14px;font-size:.88rem}
+.rgh{margin:14px 14px 6px;font-family:"Barlow",Arial,sans-serif;font-size:.88rem;font-weight:600;color:var(--muted)}
+#raceOut{margin-top:16px}
+.racetab{width:100%;border-collapse:separate;border-spacing:0;background:var(--soft);border-radius:14px;padding:4px 14px;margin:0 0 12px}
+.racetab th,.racetab td{padding:9px 0;text-align:right;font-variant-numeric:tabular-nums}
+.racetab tbody th{text-align:left;font-weight:500}
+.racetab thead th{font-size:.82rem;font-weight:600;color:var(--muted)}
+.racetab tbody td{color:var(--muted);border-top:1px solid var(--rule)} .racetab tbody th{border-top:1px solid var(--rule)}
+.racetab b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.3rem;line-height:1.1;color:var(--ink)}
+.racehow{padding:0 14px}
 #raceOut>p:not(.raceck){padding:0 14px}
 /* run cards */
 @media screen{
@@ -522,10 +530,19 @@ body.kb .tabbar,body.kb .toast{display:none}
   .sess.bonus.blocked{background:var(--soft)}
   .sess.bonus.min{padding:8px 14px}
 }
-.acts{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:8px;margin-top:8px;align-items:start}
-.acts>details{min-width:0;margin:0!important;padding:0;border:0}
-.acts>details[open]{grid-column:1/-1}
-.sess .acts>details:not([open]){grid-column:auto}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.acts>details{flex:1 1 126px;min-width:0;margin:0!important;padding:0;border:0}
+.acts>details[open]{flex:1 0 100%}
+.acts>.sh{width:46px;height:46px;margin-left:auto;background:var(--fill);color:var(--ink)}
+.shhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-4px 0 10px}
+.shhead h3{margin:0;font-size:1.6rem;line-height:1.05}
+#shPanes{margin-bottom:12px}
+.shsteps{max-height:52vh;overflow:auto;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--soft);color:var(--ink);font:1rem/1.45 "Barlow",Arial,sans-serif;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+#shCopy,#shSave{width:100%}
+#shPic .pair{padding:8px 0 0}
+#shMsg{margin:10px 0 0;font-size:.95rem;color:var(--ink)}
+#shMsg:empty{display:none}
+
 .sess.min .acts{display:none}
 #send{margin-top:16px}
 .custombox{margin-top:0;border-top-left-radius:0;border-top-right-radius:0}
@@ -540,14 +557,14 @@ body.kb .tabbar,body.kb .toast{display:none}
 .logrow>span:first-child{flex:1}
 .logrow input{width:92px;height:46px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font-size:1.15rem;font-weight:600;text-align:right;padding:0 12px}
 .logrow .unit{color:var(--muted)}
-.sh.sh-below,.wkrun button,.strip .shp{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:0;margin:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.sh,.wkrun button,.strip .shp{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:0;margin:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
 .strip .shp{background:var(--fill);color:var(--ink)}
 .locked .sh{display:none!important}
 .feel{border:0;background:var(--bg);flex:1}
 .feel.on{background:var(--hr-bg);box-shadow:inset 0 0 0 2px var(--hr)}
 .feelrow .unit{width:100%}
 .more{border:0;background:var(--fill);color:var(--ink);border-radius:22px;padding:0 14px;font-weight:600}
-.addrun{width:100%;border:0;background:var(--soft)!important;color:var(--gold-ink)!important;font-weight:600;font-size:1.05rem}
+.addrun{width:100%;border:2px solid var(--brand);background:transparent!important;color:var(--gold-ink)!important;font-weight:600;font-size:1.05rem}
 .golog{border:0}
 .wkrun{border:0;background:var(--bg);border-radius:10px}
 .milestone{border:0;border-radius:14px;background:var(--soft)}
@@ -589,7 +606,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
   @page{size:A4 portrait;margin:12mm}
   .custombox{display:none!important}
   :root,:root[data-theme="dark"],:root:not([data-theme="light"]){--bg:#fff;--soft:#fff;--ink:#000;--muted:#555;--rule:#CCC;--gold-ink:#7A5F00;--aer:#17696A;--lt:#7A5F00;--vo2:#B3301C;--hr:#226B40;--done:#226B40;--go:#8A4FA8;--aer-bg:#E3F2F2;--lt-bg:#FBF1D2;--vo2-bg:#FBE4E0;--hr-bg:#E2F3E8;color-scheme:light}
-  .acts>.logbox,.acts>.howto:not(.optd){display:none}
+  .acts>.sh,.acts>.logbox,.acts>.howto:not(.optd){display:none}
   body{font-size:10.5pt}
   .wrap{max-width:none;padding:0}
   .bar,.lede,.noprint,.cal,.install{display:none!important}
@@ -741,17 +758,22 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     </details>
     </div>
 
-  <div class="rows noprint"><button type="button" class="lrow" data-tab="race"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h13l-2.500 4L18 12H5"/></svg><span class="tx"><span class="lbl">Race day splits</span><small id="raceSum"></small></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button></div>
+  <div class="rows noprint"><button type="button" class="lrow" data-tab="race"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h13l-2.500 4L18 12H5"/></svg><span class="tx"><span class="lbl">Race pace calculator</span><small id="raceSum"></small></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button></div>
   </section>
 
-  <section class="panel noprint" data-panel="race" id="racePanel" aria-label="Race day splits">
+  <section class="panel noprint" data-panel="race" id="racePanel" aria-label="Race pace calculator">
     <button class="backbtn noprint" type="button" data-tab="paces"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Paces</button>
-    <h2 class="ptitle">Race day splits</h2>
+    <h2 class="ptitle">Race pace calculator</h2>
+    <p class="hint racein noprint">For athletes who have raced. Copy these from your ROXFIT or HYROX result. Use the same division as your goal: a Doubles result won't predict a Singles race.</p>
+    <h3 class="rgh noprint">Last race</h3>
     <div class="rows noprint">
-      <div class="rw"><span>Goal time</span><span class="picks"><select id="raceH" aria-label="Goal hours"><option value="">Hours</option><option value="0">0 h</option><option value="1">1 h</option><option value="2">2 h</option><option value="3">3 h</option></select><select id="raceM" aria-label="Goal minutes"><option value="">Min</option><option value="0">00 min</option><option value="1">01 min</option><option value="2">02 min</option><option value="3">03 min</option><option value="4">04 min</option><option value="5">05 min</option><option value="6">06 min</option><option value="7">07 min</option><option value="8">08 min</option><option value="9">09 min</option><option value="10">10 min</option><option value="11">11 min</option><option value="12">12 min</option><option value="13">13 min</option><option value="14">14 min</option><option value="15">15 min</option><option value="16">16 min</option><option value="17">17 min</option><option value="18">18 min</option><option value="19">19 min</option><option value="20">20 min</option><option value="21">21 min</option><option value="22">22 min</option><option value="23">23 min</option><option value="24">24 min</option><option value="25">25 min</option><option value="26">26 min</option><option value="27">27 min</option><option value="28">28 min</option><option value="29">29 min</option><option value="30">30 min</option><option value="31">31 min</option><option value="32">32 min</option><option value="33">33 min</option><option value="34">34 min</option><option value="35">35 min</option><option value="36">36 min</option><option value="37">37 min</option><option value="38">38 min</option><option value="39">39 min</option><option value="40">40 min</option><option value="41">41 min</option><option value="42">42 min</option><option value="43">43 min</option><option value="44">44 min</option><option value="45">45 min</option><option value="46">46 min</option><option value="47">47 min</option><option value="48">48 min</option><option value="49">49 min</option><option value="50">50 min</option><option value="51">51 min</option><option value="52">52 min</option><option value="53">53 min</option><option value="54">54 min</option><option value="55">55 min</option><option value="56">56 min</option><option value="57">57 min</option><option value="58">58 min</option><option value="59">59 min</option></select></span></div>
-      <div class="rw"><span id="divLbl">Division</span><div class="seg two side" role="radiogroup" aria-labelledby="divLbl"><label><input type="radio" name="raceSex" value="f"><span>Women</span></label><label><input type="radio" name="raceSex" value="m"><span>Men</span></label><i class="th"></i></div></div>
-      <label class="rw swrow"><span>Raced before</span><input class="sw" id="raceExp" type="checkbox" role="switch"></label>
-      <div class="rw" id="raceRunWrap" hidden><span>Last race runs <small>Total, optional</small></span><span class="picks"><select id="raceRM" aria-label="Last race running minutes"><option value="">Min</option><option value="15">15 min</option><option value="16">16 min</option><option value="17">17 min</option><option value="18">18 min</option><option value="19">19 min</option><option value="20">20 min</option><option value="21">21 min</option><option value="22">22 min</option><option value="23">23 min</option><option value="24">24 min</option><option value="25">25 min</option><option value="26">26 min</option><option value="27">27 min</option><option value="28">28 min</option><option value="29">29 min</option><option value="30">30 min</option><option value="31">31 min</option><option value="32">32 min</option><option value="33">33 min</option><option value="34">34 min</option><option value="35">35 min</option><option value="36">36 min</option><option value="37">37 min</option><option value="38">38 min</option><option value="39">39 min</option><option value="40">40 min</option><option value="41">41 min</option><option value="42">42 min</option><option value="43">43 min</option><option value="44">44 min</option><option value="45">45 min</option><option value="46">46 min</option><option value="47">47 min</option><option value="48">48 min</option><option value="49">49 min</option><option value="50">50 min</option><option value="51">51 min</option><option value="52">52 min</option><option value="53">53 min</option><option value="54">54 min</option><option value="55">55 min</option><option value="56">56 min</option><option value="57">57 min</option><option value="58">58 min</option><option value="59">59 min</option><option value="60">60 min</option><option value="61">61 min</option><option value="62">62 min</option><option value="63">63 min</option><option value="64">64 min</option><option value="65">65 min</option><option value="66">66 min</option><option value="67">67 min</option><option value="68">68 min</option><option value="69">69 min</option><option value="70">70 min</option><option value="71">71 min</option><option value="72">72 min</option><option value="73">73 min</option><option value="74">74 min</option><option value="75">75 min</option><option value="76">76 min</option><option value="77">77 min</option><option value="78">78 min</option><option value="79">79 min</option><option value="80">80 min</option><option value="81">81 min</option><option value="82">82 min</option><option value="83">83 min</option><option value="84">84 min</option><option value="85">85 min</option><option value="86">86 min</option><option value="87">87 min</option><option value="88">88 min</option><option value="89">89 min</option><option value="90">90 min</option><option value="91">91 min</option><option value="92">92 min</option><option value="93">93 min</option><option value="94">94 min</option><option value="95">95 min</option><option value="96">96 min</option><option value="97">97 min</option><option value="98">98 min</option><option value="99">99 min</option></select><select id="raceRS" aria-label="Last race running seconds"><option value="">Sec</option><option value="0">00 sec</option><option value="1">01 sec</option><option value="2">02 sec</option><option value="3">03 sec</option><option value="4">04 sec</option><option value="5">05 sec</option><option value="6">06 sec</option><option value="7">07 sec</option><option value="8">08 sec</option><option value="9">09 sec</option><option value="10">10 sec</option><option value="11">11 sec</option><option value="12">12 sec</option><option value="13">13 sec</option><option value="14">14 sec</option><option value="15">15 sec</option><option value="16">16 sec</option><option value="17">17 sec</option><option value="18">18 sec</option><option value="19">19 sec</option><option value="20">20 sec</option><option value="21">21 sec</option><option value="22">22 sec</option><option value="23">23 sec</option><option value="24">24 sec</option><option value="25">25 sec</option><option value="26">26 sec</option><option value="27">27 sec</option><option value="28">28 sec</option><option value="29">29 sec</option><option value="30">30 sec</option><option value="31">31 sec</option><option value="32">32 sec</option><option value="33">33 sec</option><option value="34">34 sec</option><option value="35">35 sec</option><option value="36">36 sec</option><option value="37">37 sec</option><option value="38">38 sec</option><option value="39">39 sec</option><option value="40">40 sec</option><option value="41">41 sec</option><option value="42">42 sec</option><option value="43">43 sec</option><option value="44">44 sec</option><option value="45">45 sec</option><option value="46">46 sec</option><option value="47">47 sec</option><option value="48">48 sec</option><option value="49">49 sec</option><option value="50">50 sec</option><option value="51">51 sec</option><option value="52">52 sec</option><option value="53">53 sec</option><option value="54">54 sec</option><option value="55">55 sec</option><option value="56">56 sec</option><option value="57">57 sec</option><option value="58">58 sec</option><option value="59">59 sec</option></select></span></div>
+      <div class="rw"><span>Finish</span><span class="picks"><select id="raceLH" aria-label="Last race hours"></select><select id="raceLM" aria-label="Last race minutes"></select><select id="raceLS" aria-label="Last race seconds"></select></span></div>
+      <div class="rw"><span>Running <small>Total</small></span><span class="picks"><select id="raceRM" aria-label="Running minutes"></select><select id="raceRS" aria-label="Running seconds"></select></span></div>
+      <div class="rw"><span>Roxzone <small>Total</small></span><span class="picks"><select id="raceXM" aria-label="Roxzone minutes"></select><select id="raceXS" aria-label="Roxzone seconds"></select></span></div>
+    </div>
+    <h3 class="rgh noprint">Next race</h3>
+    <div class="rows noprint">
+      <div class="rw"><span>Goal time</span><span class="picks"><select id="raceH" aria-label="Goal hours"></select><select id="raceM" aria-label="Goal minutes"></select></span></div>
     </div>
     <div id="raceOut"></div>
   </section>
@@ -822,16 +844,19 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     <div id="program"></div>
   </section>
 
-  <div class="shmodal" id="shModal" hidden role="dialog" aria-modal="true" aria-label="Share this session">
+  <div class="shmodal" id="shModal" hidden role="dialog" aria-modal="true" aria-labelledby="shTitle">
     <div class="shcard">
-      <h3>Share this session</h3>
-      <p>Transparent PNG. Save it, then add it in Instagram with Sticker &rarr; Photo so your own photo shows through.</p>
-      <div class="shprev"><canvas id="shCanvas" width="1080" height="600"></canvas></div>
-      <div class="shrow">
-        <button class="btn" id="shSave" type="button">Save or share image</button>
-        <button class="btn ghost" id="shMono" type="button">Monotone</button>
-        <button class="btn ghost" id="shView" type="button">My progress</button>
-        <button class="btn ghost" id="shClose" type="button">Close</button>
+      <div class="shhead"><h3 id="shTitle">Share this workout</h3><button class="plain" id="shClose" type="button">Done</button></div>
+      <div class="seg two" id="shPanes" role="radiogroup" aria-label="What to share"><label><input type="radio" name="shpane" value="pic"><span>Picture</span></label><label><input type="radio" name="shpane" value="text"><span>Workout</span></label><i class="th"></i></div>
+      <div id="shText">
+        <pre class="shsteps" id="shSteps"></pre>
+        <button class="btn" id="shCopy" type="button">Copy workout</button>
+      </div>
+      <div id="shPic" hidden>
+        <p>Transparent PNG. Save it, then add it in Instagram with Sticker &rarr; Photo so your own photo shows through.</p>
+        <div class="shprev"><canvas id="shCanvas" width="1080" height="600"></canvas></div>
+        <button class="btn" id="shSave" type="button">Save or share picture</button>
+        <div class="pair"><button class="btn ghost" id="shMono" type="button">Monotone</button><button class="btn ghost" id="shView" type="button">My progress</button></div>
       </div>
       <p class="calmsg" id="shMsg" role="status"></p>
     </div>
@@ -889,7 +914,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
       <div class="rows">
         <button type="button" class="lrow" id="mSend"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z"/></svg><span class="tx"><span class="lbl">Send results to coach</span><small id="mSendSum" role="status"></small></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
         <button type="button" class="lrow" id="mShare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7.500l4-4 4 4M8 11H6.500A1.500 1.500 0 005 12.500v7A1.500 1.500 0 006.500 21h11a1.500 1.500 0 001.500-1.500v-7a1.500 1.500 0 00-1.500-1.500H16"/></svg><span class="tx"><span class="lbl">Share progress</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
-        <button type="button" class="lrow" data-tab="race"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h13l-2.500 4L18 12H5"/></svg><span class="tx"><span class="lbl">Race day splits</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
+        <button type="button" class="lrow" data-tab="race"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h13l-2.500 4L18 12H5"/></svg><span class="tx"><span class="lbl">Race pace calculator</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
         <button type="button" class="lrow" id="calToggle" data-tab="cal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span class="tx"><span class="lbl">Add to calendar</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
         <button type="button" class="lrow" id="pdf"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9.500 14.500L12 17l2.500-2.500"/></svg><span class="tx"><span class="lbl">Save as PDF</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
       </div>
