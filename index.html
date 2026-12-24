@@ -357,7 +357,7 @@ input,select{color:var(--ink)}
 @media screen{
   .panel{display:none}
   body[data-tab=setup] [data-panel=setup],body[data-tab=paces] [data-panel=paces],body[data-tab=race] [data-panel=race],body[data-tab=prog] [data-panel=prog],
-  body[data-tab=cal] [data-panel=cal],body[data-tab=backup] [data-panel=backup],body[data-tab=week] [data-panel=week]{display:block}
+  body[data-tab=cal] [data-panel=cal],body[data-tab=backup] [data-panel=backup],body[data-tab=news] [data-panel=news],body[data-tab=week] [data-panel=week]{display:block}
   body[data-tab=setup] .lockmsg,body[data-tab=backup] .lockmsg{display:none}
   body:not([data-tab=setup]) h1{font-size:1.15rem;font-weight:700;color:var(--muted)}
   body:not([data-tab=setup]) .brand img{width:36px}
@@ -521,6 +521,16 @@ body.kb .tabbar,body.kb .toast{display:none}
 .racetab tbody td{color:var(--muted);border-top:1px solid var(--rule)} .racetab tbody th{border-top:1px solid var(--rule)}
 .racetab b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.3rem;line-height:1.1;color:var(--ink)}
 .racehow{padding:0 14px}
+.stnreset{display:block;width:100%;min-height:44px;border:0;border-top:1px solid var(--rule);background:transparent;color:var(--gold-ink);font:600 .95rem "Barlow",Arial,sans-serif;text-align:left;padding:0;cursor:pointer}
+.newtag{flex:none;background:var(--brand);color:var(--on-brand);border-radius:999px;padding:2px 9px;font-size:.78rem;font-weight:700}
+.newdot{position:absolute;top:6px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--brand);border:2px solid var(--soft);box-sizing:content-box}
+.tabbar #moreBtn{position:relative}
+.news{background:var(--soft);border-radius:14px;padding:16px 14px;margin:0 0 14px}
+.news h3{margin:0 0 4px;font-size:1.3rem;line-height:1.15}
+.news .when{margin:0;font-size:.85rem;color:var(--muted)}
+.news h4{margin:14px 0 2px;font-size:1rem;font-weight:600}
+.news p{margin:0}
+.news .btn{margin-top:10px;min-height:44px}
 #raceOut>p:not(.raceck){padding:0 14px}
 /* run cards */
 @media screen{
@@ -774,6 +784,8 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     <h3 class="rgh noprint">Next race</h3>
     <div class="rows noprint">
       <div class="rw"><span>Goal time</span><span class="picks"><select id="raceH" aria-label="Goal hours"></select><select id="raceM" aria-label="Goal minutes"></select></span></div>
+      <div class="rw" id="stnRow" hidden><span>Stations <small id="stnHint"></small></span><span class="picks"><select id="raceSM" aria-label="Station minutes"></select><select id="raceSS" aria-label="Station seconds"></select></span></div>
+      <button type="button" class="stnreset" id="stnReset" hidden>Reset stations to last race</button>
     </div>
     <div id="raceOut"></div>
   </section>
@@ -813,6 +825,12 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     </div>
     <p class="calmsg" id="calMsg" role="status"></p>
   </div>
+  </section>
+
+  <section class="panel noprint" data-panel="news" aria-label="What's new">
+    <button class="backbtn noprint" type="button" data-tab="week"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>This week</button>
+    <h2 class="ptitle">What's new</h2>
+    <div id="newsOut"></div>
   </section>
 
   <section class="panel noprint" data-panel="backup" aria-label="Back up and restore">
@@ -911,6 +929,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
       <div class="rows"><div class="segrow"><span id="apLbl">Appearance</span>
         <div class="seg three" role="radiogroup" aria-labelledby="apLbl" id="themePick"><label><input type="radio" name="theme" value="auto"><span>Auto</span></label><label><input type="radio" name="theme" value="light"><span>Light</span></label><label><input type="radio" name="theme" value="dark"><span>Dark</span></label><i class="th"></i></div>
         <small id="themeHint"></small></div></div>
+      <div class="rows"><button type="button" class="lrow" id="mNews" data-tab="news"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.200 5.300 5.300 2.200-5.300 2.200L12 18.500l-2.200-5.300L4.500 11l5.300-2.200zM19 16.500v4M17 18.500h4"/></svg><span class="tx"><span class="lbl">What's new</span></span><span class="newtag" id="newsTag" hidden>New</span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button></div>
       <div class="rows">
         <button type="button" class="lrow" id="mSend"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z"/></svg><span class="tx"><span class="lbl">Send results to coach</span><small id="mSendSum" role="status"></small></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
         <button type="button" class="lrow" id="mShare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7.500l4-4 4 4M8 11H6.500A1.500 1.500 0 005 12.500v7A1.500 1.500 0 006.500 21h11a1.500 1.500 0 001.500-1.500v-7a1.500 1.500 0 00-1.500-1.500H16"/></svg><span class="tx"><span class="lbl">Share progress</span></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500l6 6-6 6"/></svg></button>
@@ -939,7 +958,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     <button type="button" data-tab="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>This week</button>
     <button type="button" data-tab="paces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l3 2M10 2h4"/></svg>Paces</button>
     <button type="button" data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>Progress</button>
-    <button type="button" id="moreBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="moreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>
+    <button type="button" id="moreBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="moreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More<span class="newdot" id="newsDot" hidden></span></button>
   </div></nav>
 </main>
 

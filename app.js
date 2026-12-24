@@ -344,7 +344,7 @@ function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){}
 let state = Object.assign({name:"",age:"",maf:"0",sent:"",email:"",coach:"",test:"",retest:"",retest2:"",test1:"",restHr:"",peakHr:"",prog:DEFAULT_KEY,ticks:{},km:{},days:[],start:"",store:{},custom:{race:"",level:"r",start:"",n:0}}, load());
 if(!state.custom) state.custom = {race:"",level:"r",start:"",n:0};
 if(!state.store) state.store = {};
-if(!state.race) state.race = {fin:"", last:"", run:"", rox:""};
+if(!state.race) state.race = {fin:"", last:"", run:"", rox:"", stn:""};
 if(!/^c/.test(state.prog)){
   // Athlete was on a retired fixed program: park that progress and move to their custom plan (or the example).
   state.store[state.prog] = {ticks: state.ticks || {}, km: state.km || {}};
@@ -567,17 +567,28 @@ function lastRace(){
   const stn = fin - run - rox;
   return stn < fin*0.1 ? {bad:true} : {fin, run, rox, stn, pace:(run + rox)/COURSE_KM};
 }
-// Goal race pace (seconds per km) and time for each part, or null.
+// Race plan, or null. The goal sets the pace with stations held at last race's time, so running and Roxzone make up the
+// whole difference. An edited station time (race.stn) then moves the finish, not the pace.
 function racePlan(){
-  const l = lastRace(), fin = raceGoal();
-  if(!l || l.bad || !(fin > 0)) return null;
-  const k = fin/l.fin;
-  return {last:l, fin, k, pace:l.pace*k, run:l.run*k, rox:l.rox*k, stn:l.stn*k};
+  const l = lastRace(), goal = raceGoal();
+  if(!l || l.bad || !(goal > 0)) return null;
+  const k = (goal - l.stn)/(l.run + l.rox);
+  if(k < 0.6) return null;   // stations alone use up too much of the goal
+  const edit = parseDur((state.race || {}).stn, false), stn = edit > 0 ? edit : l.stn;
+  return {last:l, goal, edited: edit > 0, k, pace:l.pace*k, run:l.run*k, rox:l.rox*k, stn, fin:goal - l.stn + stn};
 }
 const goalText = sec => `${Math.floor(sec/3600) ? Math.floor(sec/3600) + " h " : ""}${String(Math.round(sec%3600/60)).padStart(2,"0")} min`;
+// The station pickers start at last race's time until the athlete changes them.
+function paintStations(l, g){
+  const on = !!(g && !l.bad); $("stnRow").hidden = !on; $("stnReset").hidden = !(on && g.edited); if(!on) return;
+  const v = Math.round(g.stn);
+  $("raceSM").value = String(Math.floor(v/60)); $("raceSS").value = String(v % 60);
+  $("stnHint").textContent = g.edited ? `Last race ${fmt(l.stn)}` : "Same as last race";
+}
 function renderRace(){
   const out = $("raceOut"); if(!out) return;
   const l = lastRace(), g = racePlan(), sum = $("raceSum");
+  paintStations(l, g);
   $("racePanel").classList.toggle("noprint", !l || !!l.bad);
   if(!l){ out.innerHTML = `<p class="ffempty">Add all three times from your last race to see your race pace.</p>`; sum.textContent = "For athletes who have raced before"; return; }
   if(l.bad){ out.innerHTML = `<p class="raceck bad"><b>Check your times.</b> Running and Roxzone leave almost nothing for the stations.</p>`; sum.textContent = "Check your last race times"; return; }
@@ -586,18 +597,20 @@ function renderRace(){
   if(g){
     const lt = (speedsForWeek(PROG.weeks) || {}).lt, d = Math.round((l.fin - g.fin)/60), pct = Math.round((1 - g.k)*1000)/10;
     if(lt && g.pace < 1000/lt) check = `<p class="raceck bad"><b>Ambitious.</b> That pace is faster than your threshold pace (${fmt(1000/lt)} /km), which is hard to hold for a whole race.</p>`;
-    else if(pct > 0) check = `<p class="raceck"><b>${d ? `${d} min faster` : "Just faster"} than last time.</b> That's ${pct}% off every part of your race.</p>`;
-    else check = `<p class="raceck"><b>No faster than last time.</b> Pick a quicker goal if you want to improve.</p>`;
+    else if(g.fin < l.fin - 0.5) check = `<p class="raceck"><b>${d ? `${d} min faster` : "Just faster"} than last time.</b>${pct > 0 ? ` Running and Roxzone need to be ${pct}% quicker.` : ""}</p>`;
+    else check = `<p class="raceck"><b>No faster than last time.</b> Pick a quicker goal or station time if you want to improve.</p>`;
+    if(g.edited && Math.abs(g.fin - g.goal) >= 1) check += `<p class="raceck"><b>Your station time changes the finish.</b> It's ${fmt(Math.abs(g.fin - g.goal))} ${g.fin < g.goal ? "faster" : "slower"} than your ${fmtH(g.goal)} goal. Race pace stays the same.</p>`;
   }
-  out.innerHTML = `<table class="racetab"><thead><tr><td></td><th scope="col">Last race</th>${g ? `<th scope="col">Goal</th>` : ""}</tr></thead><tbody>
+  out.innerHTML = `<table class="racetab"><thead><tr><td></td><th scope="col">Last race</th>${g ? `<th scope="col">Plan</th>` : ""}</tr></thead><tbody>
     ${row("Race pace", fmt(l.pace) + " /km", g && fmt(g.pace) + " /km")}${row("Finish", fmtH(l.fin), g && fmtH(g.fin))}${row("Running", fmt(l.run), g && fmt(g.run))}${row("Roxzone", fmt(l.rox), g && fmt(g.rox))}${row("Stations", fmt(l.stn), g && fmt(g.stn))}</tbody></table>
-    ${check}${g ? "" : `<p class="hint">Pick a goal time to get your goal race pace.</p>`}
+    ${check}${g ? "" : raceGoal() > 0 ? `<p class="raceck bad"><b>That goal is out of reach with your last station time.</b> Pick a slower goal.</p>` : `<p class="hint">Pick a goal time to get your goal race pace.</p>`}
     <details class="howto racehow"><summary>How this works</summary><ul>
       <li>Race pace is running plus Roxzone time over ${COURSE_KM} km. Lap lengths change between venues, so one run split isn't a true pace per km.</li>
       <li>It includes moving through the Roxzone, so expect to run a little faster than this on the laps.</li>
-      <li>The goal takes the same percentage off running, Roxzone and stations. If one of them is your weak spot, you may gain more there.</li>
+      <li>Your goal pace assumes the same station time as your last race, so running and Roxzone make up the whole difference, by the same percentage each.</li>
+      <li>Expect different stations? Change the time above. Your finish moves and your race pace stays the same.</li>
       <li>Stations are what's left after running and Roxzone, so they can differ from your result by a few seconds.</li></ul></details>`;
-  sum.textContent = g ? `Goal ${goalText(g.fin)} \u00b7 race pace ${fmt(g.pace)} /km` : `Last race pace ${fmt(l.pace)} /km`;
+  sum.textContent = g ? `${g.edited ? `Plan ${fmtH(g.fin)}` : `Goal ${goalText(g.goal)}`} \u00b7 race pace ${fmt(g.pace)} /km` : `Last race pace ${fmt(l.pace)} /km`;
 }
 
 /* ============================ CUSTOM PLAN SETUP ============================ */
@@ -734,12 +747,34 @@ function setTab(tab, focus){
   if(document.body.dataset.tab !== tab){ document.body.dataset.tab = tab; window.scrollTo(0, 0); }
   if(tab === "week") centreWeek();
   if(tab === "backup") renderBackup();
+  if(tab === "news") renderNews();
   paintTabs();
   if(!focus) return;
   if(focus === "plan"){ customOpen = true; renderProgPick(); }
   const el = focus === "plan" ? $("progPick") : $(focus); if(!el) return;
   el.scrollIntoView({behavior: "auto", block: el.tagName === "INPUT" ? "center" : "start"});
   if(el.tagName === "INPUT") el.focus({preventScroll:true});
+}
+/* ============================ WHAT'S NEW ============================
+   Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
+const NEWS = [
+  {id:2, when:"24 December 2026", title:"Race pace from your own race", items:[
+    ["Race pace calculator", "Raced before? Enter your last finish, running and Roxzone times, plus a goal. Your race-pace runs then use your own pace. You can change your station time to see how it moves your finish. If you had already set a goal, add your last race too. Until you do, those runs use your threshold pace.", ["race", "Open race pace calculator"]],
+    ["Copy a workout", "Tap the share button on a run, then Workout. It copies the full session as text, so you can paste it into an app like ROXFIT. Check the steps before you use it."],
+    ["New colours", "Brighter gold on navy, and Log run is easier to spot. To change between light and dark, open More."]
+  ]},
+  {id:1, when:"22 December 2026", title:"A simpler layout", items:[
+    ["One week at a time", "The app opens on this week. Swipe the week numbers to look back or ahead."],
+    ["Your plan fits your race", "Enter your race date and the app builds an 8 to 16 week plan. If your race is further away, Foundation weeks get you ready first."],
+    ["Add a run", "Did an extra run, ride or row? Add it at the bottom of the week."],
+    ["Back up your progress", "Save a copy to a file, so you can restore it or move it to a new phone.", ["backup", "Open back up"]]
+  ]}
+];
+function paintNews(){ const n = !(state.news >= NEWS[0].id); $("newsTag").hidden = $("newsDot").hidden = !n; $("moreBtn").setAttribute("aria-label", n ? "More, new update" : "More"); }
+function renderNews(){
+  $("newsOut").innerHTML = NEWS.map(u => `<article class="news"><p class="when">${u.when}</p><h3>${u.title}</h3>${u.items.map(([t, x, go]) => `<h4>${t}</h4><p>${x}</p>${go ? `<button type="button" class="btn ghost" data-tab="${go[0]}">${go[1]}</button>` : ""}`).join("")}</article>`).join("");
+  if(!(state.news >= NEWS[0].id)){ state.news = NEWS[0].id; save(state); }
+  paintNews();
 }
 function paintTabs(){
   const tab = document.body.dataset.tab, open = !$("moreSheet").hidden, i = open ? 3 : tab === "race" ? 1 : PANELS.indexOf(tab) < 0 ? 3 : PANELS.indexOf(tab);
@@ -1209,7 +1244,8 @@ const RACE_TIMES = {
   last:[["raceLH",0,3,"h"],["raceLM",0,59,"min"],["raceLS",0,59,"sec"]],
   run:[["raceRM",15,99,"min"],["raceRS",0,59,"sec"]],
   rox:[["raceXM",1,30,"min"],["raceXS",0,59,"sec"]],
-  fin:[["raceH",0,3,"h"],["raceM",0,59,"min"]]
+  fin:[["raceH",0,3,"h"],["raceM",0,59,"min"]],
+  stn:[["raceSM",3,180,"min"],["raceSS",0,59,"sec"]]
 };
 const two = v => String(v || 0).padStart(2, "0");
 Object.entries(RACE_TIMES).forEach(([k, parts])=>{
@@ -1227,10 +1263,15 @@ function raceChanged(e){
   // choosing the blank in any part of a time clears that time; the first pick fills the smaller parts with 0
   if(e.target.value === "") els.forEach(x => { x.value = ""; });
   else els.forEach((x, i) => { if(x.value === "" && (i || parts[i][1] === 0)) x.value = "0"; });
+  if(k !== "fin" && k !== "stn") state.race.stn = "";   // a different last race starts from its own station time
   state.race[k] = els[0].value === "" ? "" : els.map((x, i) => i ? two(x.value) : x.value).join(":");
   save(state); render(); queueSync();
 }
 $("racePanel").addEventListener("change", raceChanged);
+$("stnReset").addEventListener("click", ()=>{ state.race.stn = ""; save(state); render(); queueSync(); $("raceSM").focus({preventScroll:true}); });
+// Someone opening the app for the first time has nothing to catch up on.
+if(state.news === undefined && !state.unlocked){ state.news = NEWS[0].id; save(state); }
+paintNews();
 $("hrDevices").addEventListener("click", e=>{
   const d = e.target.dataset && e.target.dataset.dev; if(!d) return;
   document.querySelectorAll("#hrDevices button").forEach(b=>{ const on = b.dataset.dev===d; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
