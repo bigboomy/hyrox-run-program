@@ -478,7 +478,11 @@ body.kb .tabbar,body.kb .toast{display:none}
 .segrow legend{padding:12px 0 0}
 .segrow small,.segrow .hint{font-size:.85rem;color:var(--muted)}
 .picks{grid-column:2/-1;justify-self:end;display:flex;gap:8px}
-.picks select{-webkit-appearance:none;appearance:none;border:0;border-radius:10px;background:var(--fill);min-height:44px;padding:0 13px;font-weight:600;font-size:1.05rem;text-align:center;text-align-last:center;color:var(--ink);cursor:pointer}
+.picks .pk{position:relative;display:block}   /* the unit sits on top of the box, so tapping it still opens the picker */
+.picks select{-webkit-appearance:none;appearance:none;border:0;border-radius:10px;background:var(--fill);min-height:44px;margin:0;padding:0 42px 0 6px;width:80px;font-weight:600;font-size:1.05rem;text-align:right;text-align-last:right;font-variant-numeric:tabular-nums;color:var(--ink);cursor:pointer}
+.picks .min select{width:84px} .picks .h select{width:54px;padding-right:27px}
+.picks i{position:absolute;right:10px;top:0;height:100%;width:28px;display:flex;align-items:center;font-style:normal;font-size:.95rem;color:var(--muted);pointer-events:none} .picks .h i{width:auto;right:12px}
+@media (max-width:359px){.picks{gap:4px} .picks select{width:62px;padding-right:32px;padding-left:2px;font-size:1rem} .picks .min select{width:64px} .picks .h select{width:40px;padding-right:19px} .picks i{right:4px;font-size:.88rem} .picks .h i{right:7px}}
 .lrow{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:6px 0;border:0;background:transparent;text-align:left;font-size:1.05rem;cursor:pointer;position:relative}
 .rows>.lrow+.lrow,.rows>.lrow+.clearbtn{border-top:1px solid var(--rule)}
 .lrow .ic{color:var(--muted)}
@@ -777,14 +781,14 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     <p class="hint racein noprint">For athletes who have raced. Copy these from your ROXFIT or HYROX result. Use the same division as your goal: a Doubles result won't predict a Singles race.</p>
     <h3 class="rgh noprint">Last race</h3>
     <div class="rows noprint">
-      <div class="rw"><span>Finish</span><span class="picks"><select id="raceLH" aria-label="Last race hours"></select><select id="raceLM" aria-label="Last race minutes"></select><select id="raceLS" aria-label="Last race seconds"></select></span></div>
-      <div class="rw"><span>Running <small>Total</small></span><span class="picks"><select id="raceRM" aria-label="Running minutes"></select><select id="raceRS" aria-label="Running seconds"></select></span></div>
-      <div class="rw"><span>Roxzone <small>Total</small></span><span class="picks"><select id="raceXM" aria-label="Roxzone minutes"></select><select id="raceXS" aria-label="Roxzone seconds"></select></span></div>
+      <div class="rw"><span>Finish</span><span class="picks"><span class="pk h"><select id="raceLH" aria-label="Last race hours"></select><i aria-hidden="true">h</i></span><span class="pk min"><select id="raceLM" aria-label="Last race minutes"></select><i aria-hidden="true">min</i></span><span class="pk sec"><select id="raceLS" aria-label="Last race seconds"></select><i aria-hidden="true">sec</i></span></span></div>
+      <div class="rw"><span>Running <small>Total</small></span><span class="picks"><span class="pk min"><select id="raceRM" aria-label="Running minutes"></select><i aria-hidden="true">min</i></span><span class="pk sec"><select id="raceRS" aria-label="Running seconds"></select><i aria-hidden="true">sec</i></span></span></div>
+      <div class="rw"><span>Roxzone <small>Total</small></span><span class="picks"><span class="pk min"><select id="raceXM" aria-label="Roxzone minutes"></select><i aria-hidden="true">min</i></span><span class="pk sec"><select id="raceXS" aria-label="Roxzone seconds"></select><i aria-hidden="true">sec</i></span></span></div>
     </div>
     <h3 class="rgh noprint">Next race</h3>
     <div class="rows noprint">
-      <div class="rw"><span>Goal time</span><span class="picks"><select id="raceH" aria-label="Goal hours"></select><select id="raceM" aria-label="Goal minutes"></select></span></div>
-      <div class="rw" id="stnRow" hidden><span>Stations <small id="stnHint"></small></span><span class="picks"><select id="raceSM" aria-label="Station minutes"></select><select id="raceSS" aria-label="Station seconds"></select></span></div>
+      <div class="rw"><span>Goal time</span><span class="picks"><span class="pk h"><select id="raceH" aria-label="Goal hours"></select><i aria-hidden="true">h</i></span><span class="pk min"><select id="raceM" aria-label="Goal minutes"></select><i aria-hidden="true">min</i></span></span></div>
+      <div class="rw" id="stnRow" hidden><span>Stations <small id="stnHint"></small></span><span class="picks"><span class="pk min"><select id="raceSM" aria-label="Station minutes"></select><i aria-hidden="true">min</i></span><span class="pk sec"><select id="raceSS" aria-label="Station seconds"></select><i aria-hidden="true">sec</i></span></span></div>
       <button type="button" class="stnreset" id="stnReset" hidden>Reset stations to last race</button>
     </div>
     <div id="raceOut"></div>

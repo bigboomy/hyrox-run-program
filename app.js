@@ -567,28 +567,29 @@ function lastRace(){
   const stn = fin - run - rox;
   return stn < fin*0.1 ? {bad:true} : {fin, run, rox, stn, pace:(run + rox)/COURSE_KM};
 }
-// Race plan, or null. The goal sets the pace with stations held at last race's time, so running and Roxzone make up the
-// whole difference. An edited station time (race.stn) then moves the finish, not the pace.
+// The station time to plan with: the athlete's edit (race.stn), or last race's.
+function planStations(l){ const e = parseDur((state.race || {}).stn, false); return {edited: e > 0, stn: e > 0 ? e : l.stn}; }
+// Race plan, or null. The finish stays at the goal. Whatever the stations don't use is left for running and Roxzone,
+// which sets the pace, so an edited station time moves the pace.
 function racePlan(){
-  const l = lastRace(), goal = raceGoal();
-  if(!l || l.bad || !(goal > 0)) return null;
-  const k = (goal - l.stn)/(l.run + l.rox);
-  if(k < 0.6) return null;   // stations alone use up too much of the goal
-  const edit = parseDur((state.race || {}).stn, false), stn = edit > 0 ? edit : l.stn;
-  return {last:l, goal, edited: edit > 0, k, pace:l.pace*k, run:l.run*k, rox:l.rox*k, stn, fin:goal - l.stn + stn};
+  const l = lastRace(), fin = raceGoal();
+  if(!l || l.bad || !(fin > 0)) return null;
+  const {edited, stn} = planStations(l), k = (fin - stn)/(l.run + l.rox);
+  if(k < 0.6) return null;   // stations use up too much of the goal
+  return {last:l, fin, edited, k, pace:l.pace*k, was:(fin - l.stn)/COURSE_KM, run:l.run*k, rox:l.rox*k, stn};
 }
 const goalText = sec => `${Math.floor(sec/3600) ? Math.floor(sec/3600) + " h " : ""}${String(Math.round(sec%3600/60)).padStart(2,"0")} min`;
 // The station pickers start at last race's time until the athlete changes them.
-function paintStations(l, g){
-  const on = !!(g && !l.bad); $("stnRow").hidden = !on; $("stnReset").hidden = !(on && g.edited); if(!on) return;
-  const v = Math.round(g.stn);
+function paintStations(l){
+  const on = !!(l && !l.bad && raceGoal() > 0), p = on && planStations(l); $("stnRow").hidden = !on; $("stnReset").hidden = !(on && p.edited); if(!on) return;
+  const v = Math.round(p.stn);
   $("raceSM").value = String(Math.floor(v/60)); $("raceSS").value = String(v % 60);
-  $("stnHint").textContent = g.edited ? `Last race ${fmt(l.stn)}` : "Same as last race";
+  $("stnHint").textContent = p.edited ? `Last race ${fmt(l.stn)}` : "Same as last race";
 }
 function renderRace(){
   const out = $("raceOut"); if(!out) return;
   const l = lastRace(), g = racePlan(), sum = $("raceSum");
-  paintStations(l, g);
+  paintStations(l);
   $("racePanel").classList.toggle("noprint", !l || !!l.bad);
   if(!l){ out.innerHTML = `<p class="ffempty">Add all three times from your last race to see your race pace.</p>`; sum.textContent = "For athletes who have raced before"; return; }
   if(l.bad){ out.innerHTML = `<p class="raceck bad"><b>Check your times.</b> Running and Roxzone leave almost nothing for the stations.</p>`; sum.textContent = "Check your last race times"; return; }
@@ -598,19 +599,19 @@ function renderRace(){
     const lt = (speedsForWeek(PROG.weeks) || {}).lt, d = Math.round((l.fin - g.fin)/60), pct = Math.round((1 - g.k)*1000)/10;
     if(lt && g.pace < 1000/lt) check = `<p class="raceck bad"><b>Ambitious.</b> That pace is faster than your threshold pace (${fmt(1000/lt)} /km), which is hard to hold for a whole race.</p>`;
     else if(g.fin < l.fin - 0.5) check = `<p class="raceck"><b>${d ? `${d} min faster` : "Just faster"} than last time.</b>${pct > 0 ? ` Running and Roxzone need to be ${pct}% quicker.` : ""}</p>`;
-    else check = `<p class="raceck"><b>No faster than last time.</b> Pick a quicker goal or station time if you want to improve.</p>`;
-    if(g.edited && Math.abs(g.fin - g.goal) >= 1) check += `<p class="raceck"><b>Your station time changes the finish.</b> It's ${fmt(Math.abs(g.fin - g.goal))} ${g.fin < g.goal ? "faster" : "slower"} than your ${fmtH(g.goal)} goal. Race pace stays the same.</p>`;
+    else check = `<p class="raceck"><b>No faster than last time.</b> Pick a quicker goal if you want to improve.</p>`;
+    if(g.edited && Math.round(g.pace) !== Math.round(g.was)) check += `<p class="raceck"><b>Your station time changes your race pace.</b> It would be ${fmt(g.was)} /km with last race's stations.</p>`;
   }
   out.innerHTML = `<table class="racetab"><thead><tr><td></td><th scope="col">Last race</th>${g ? `<th scope="col">Plan</th>` : ""}</tr></thead><tbody>
     ${row("Race pace", fmt(l.pace) + " /km", g && fmt(g.pace) + " /km")}${row("Finish", fmtH(l.fin), g && fmtH(g.fin))}${row("Running", fmt(l.run), g && fmt(g.run))}${row("Roxzone", fmt(l.rox), g && fmt(g.rox))}${row("Stations", fmt(l.stn), g && fmt(g.stn))}</tbody></table>
-    ${check}${g ? "" : raceGoal() > 0 ? `<p class="raceck bad"><b>That goal is out of reach with your last station time.</b> Pick a slower goal.</p>` : `<p class="hint">Pick a goal time to get your goal race pace.</p>`}
+    ${check}${g ? "" : raceGoal() > 0 ? `<p class="raceck bad"><b>That goal is out of reach with this station time.</b> Pick a slower goal or a quicker station time.</p>` : `<p class="hint">Pick a goal time to get your goal race pace.</p>`}
     <details class="howto racehow"><summary>How this works</summary><ul>
       <li>Race pace is running plus Roxzone time over ${COURSE_KM} km. Lap lengths change between venues, so one run split isn't a true pace per km.</li>
       <li>It includes moving through the Roxzone, so expect to run a little faster than this on the laps.</li>
       <li>Your goal pace assumes the same station time as your last race, so running and Roxzone make up the whole difference, by the same percentage each.</li>
-      <li>Expect different stations? Change the time above. Your finish moves and your race pace stays the same.</li>
+      <li>Expect different stations? Change the time above. Quicker stations give you an easier race pace for the same finish, and slower stations a harder one.</li>
       <li>Stations are what's left after running and Roxzone, so they can differ from your result by a few seconds.</li></ul></details>`;
-  sum.textContent = g ? `${g.edited ? `Plan ${fmtH(g.fin)}` : `Goal ${goalText(g.goal)}`} \u00b7 race pace ${fmt(g.pace)} /km` : `Last race pace ${fmt(l.pace)} /km`;
+  sum.textContent = g ? `Goal ${goalText(g.fin)} \u00b7 race pace ${fmt(g.pace)} /km` : `Last race pace ${fmt(l.pace)} /km`;
 }
 
 /* ============================ CUSTOM PLAN SETUP ============================ */
@@ -759,7 +760,7 @@ function setTab(tab, focus){
    Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
 const NEWS = [
   {id:2, when:"24 December 2026", title:"Race pace from your own race", items:[
-    ["Race pace calculator", "Raced before? Enter your last finish, running and Roxzone times, plus a goal. Your race-pace runs then use your own pace. You can change your station time to see how it moves your finish. If you had already set a goal, add your last race too. Until you do, those runs use your threshold pace.", ["race", "Open race pace calculator"]],
+    ["Race pace calculator", "Raced before? Enter your last finish, running and Roxzone times, plus a goal. Your race-pace runs then use your own pace. You can change your station time to see how it moves your race pace. If you had already set a goal, add your last race too. Until you do, those runs use your threshold pace.", ["race", "Open race pace calculator"]],
     ["Copy a workout", "Tap the share button on a run, then Workout. It copies the full session as text, so you can paste it into an app like ROXFIT. Check the steps before you use it."],
     ["New colours", "Brighter gold on navy, and Log run is easier to spot. To change between light and dark, open More."]
   ]},
@@ -1250,9 +1251,9 @@ const RACE_TIMES = {
 const two = v => String(v || 0).padStart(2, "0");
 Object.entries(RACE_TIMES).forEach(([k, parts])=>{
   const vals = String(state.race[k] || "").split(":");
-  parts.forEach(([id, lo, hi, u], i)=>{
-    let o = `<option value="">${u === "h" ? "Hours" : u === "min" ? "Min" : "Sec"}</option>`;
-    for(let v = lo; v <= hi; v++) o += `<option value="${v}">${i ? two(v) : v} ${u}</option>`;
+  parts.forEach(([id, lo, hi], i)=>{
+    let o = `<option value="">\u2013</option>`;   // the unit (h, min, sec) always shows beside the number, so the list is numbers only
+    for(let v = lo; v <= hi; v++) o += `<option value="${v}">${i ? two(v) : v}</option>`;
     $(id).innerHTML = o;
     if(vals.length === parts.length && vals[i] !== "") $(id).value = String(+vals[i]);
   });
