@@ -812,6 +812,7 @@ function paintTabs(){
   $("moreBtn").setAttribute("aria-expanded", open);
 }
 function openMore(){
+  loadPdfLib(); loadPdfLogo();
   $("clearAsk").hidden = true; $("reset").setAttribute("aria-expanded", "false");
   $("mInstall").hidden = $("install").hidden;
   hideToast(); $("moreSheet").hidden = false; paintTabs();
@@ -2169,6 +2170,17 @@ function loadPdfLogo(){
   });
 }
 
+// The PDF maker is large and rarely used, so it's fetched when More opens rather than holding up every start.
+let pdfLib = null;
+function loadPdfLib(){
+  if(window.jspdf) return Promise.resolve(true);
+  return pdfLib || (pdfLib = new Promise(done => {
+    const x = document.createElement("script");
+    x.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    x.onload = () => done(true); x.onerror = () => { pdfLib = null; x.remove(); done(false); };
+    document.head.appendChild(x);
+  }));
+}
 function buildPDF(){
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({unit:"mm", format:"a4"});
@@ -2282,8 +2294,8 @@ function buildPDF(){
 
 $("pdf").addEventListener("click", async ()=>{
   closeMore();
-  if (!window.jspdf) { toast("Still loading. Check your connection and try again in a moment."); return; }
   if (!valid(parseFloat(state.test))) { toast("Enter your 6-min test first so your paces are included."); return; }
+  if (!window.jspdf) { toast("Getting your PDF ready\u2026"); if (!(await loadPdfLib())) { toast("Couldn\u2019t load the PDF maker. Check your connection and try again."); return; } hideToast(); }
   await loadPdfLogo();
   let blob;
   try { blob = buildPDF().output("blob"); } catch(e){ toast("Couldn’t create the PDF. Please try again."); return; }
