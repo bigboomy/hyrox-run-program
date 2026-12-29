@@ -781,7 +781,8 @@ function setTab(tab, focus){
 const NEWS = [
   {id:4, when:"29 December 2026", title:"Missed a run last week?", items:[
     ["Bring one run over", "A run left from last week now shows at the top of this week. Do it by Sunday and it counts, or skip it. You can bring one a week. A missed test always comes with you."],
-    ["The day you did it", "Ticking a run saves today\u2019s date. Ran it yesterday and forgot to tick? Tap Change day, or open the run\u2019s Details."]
+    ["The day you did it", "Ticking a run saves today\u2019s date. Ran it yesterday and forgot to tick? Tap Change day, or open the run\u2019s Details."],
+    ["Training for a new race", "Build a plan for your next race and you can start fresh. Your latest 6-minute test sets the paces.", ["setup", "Open my details"]]
   ]},
   {id:3, when:"28 December 2026", title:"Optional 1-minute test", items:[
     ["On your test days", "You can add a 1-minute test before the 6-minute one. Together they show whether speed or endurance should be your priority. Open Optional 1-min test on the test card to see how. Skip it if you like, your paces only need the 6-minute test."],
@@ -1379,8 +1380,9 @@ function renderPlanNow(){
    askConfirm("Clear ticks?", "Clear", "Cancel") resolves true or false. Escape or a tap outside cancels.
 */
 let cfDone = null;
-function askConfirm(message, yes, no){
+function askConfirm(message, yes, no, alt){   // alt: an optional third button, which resolves "alt"
   $("cfMsg").textContent = message;
+  $("cfAlt").hidden = !alt; $("cfAlt").textContent = alt || "";
   $("cfYes").textContent = yes || "Yes";
   $("cfNo").textContent = no || "Cancel";
   $("cfModal").hidden = false;
@@ -1390,6 +1392,7 @@ function askConfirm(message, yes, no){
 function cfClose(answer){ $("cfModal").hidden = true; const f = cfDone; cfDone = null; if(f) f(answer); }
 $("cfYes").addEventListener("click", ()=> cfClose(true));
 $("cfNo").addEventListener("click", ()=> cfClose(false));
+$("cfAlt").addEventListener("click", ()=> cfClose("alt"));
 $("cfModal").addEventListener("click", e=>{ if(e.target === $("cfModal")) cfClose(false); });
 document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal").hidden) cfClose(false); });
 
@@ -2632,19 +2635,46 @@ $("raceDate").addEventListener("input", previewCustom);
 $("raceDate").addEventListener("change", previewCustom);
 document.querySelectorAll('input[name="fndq"]').forEach(r => r.addEventListener("change", previewCustom));
 $("customGo").addEventListener("click", ()=> buildPlan(false));
+const ticked = o => Object.values(o || {}).filter(Boolean).length;
+/* A plan for a new race. The old one goes into state.past (so it's in every backup), then its ticks, Foundation and
+   added runs are cleared. The latest 6-min test becomes the starting test. The coach's sheet keeps the old rows: each is
+   replaced when the athlete does that run again. */
+function startFresh(key){
+  const snap = (prog, p) => ({prog, saved: today(), race: (state.custom || {}).race || "", start: (state.custom || {}).start || "", ...p});
+  const F = ["ftick","fon","flog","fchk","extra","test","retest","retest2"], past = state.past || (state.past = []);
+  if(ticked(state.ticks) || ticked(state.ftick) || Object.keys(state.extra || {}).length) past.push(snap(state.prog, {...park(), ...Object.fromEntries(F.map(k => [k, state[k]]))}));
+  if(key !== state.prog && state.store[key] && ticked(state.store[key].ticks)) past.push({prog: key, saved: today(), ...state.store[key]});
+  state.past = past.slice(-6);
+  if(key === state.prog) unpark({}); else delete state.store[key];
+  delete state.rows[key];
+  state.ftick = {}; state.fon = {}; state.flog = {}; state.fchk = {ver:"", res:{}}; state.extra = {};
+  const t = latest6();
+  if(valid(t)){ state.test = String(t); state.retest = ""; state.retest2 = ""; ["test","retest","retest2"].forEach(k => { $(k).value = state[k]; }); }
+  openDone.clear();
+}
 async function buildPlan(quiet){
   const r = customFromRace($("raceDate").value), lv = $("level").value;
   if(r.err){ const m = $("customMsg"); m.className = "cbmsg bad"; m.textContent = r.err; return false; }
   const key = `c${r.n}${lv}${r.early ? "x" : ""}`;
+  const was = state.custom || {}, start = toISO(r.start), sameWeek = hasPlan() && was.start === start;
+  // Same race week: Foundation carries on from where it is instead of starting again.
+  const keepF = r.far && sameWeek && was.fnd ? was.fnd : null;
   // Only the 6-min test done on the example plan: bring it along, nothing to ask about.
   const testOnly = !hasPlan() && state.ticks.s0 && !Object.keys(state.km).length && !Object.keys(state.ticks).some(k => k !== "s0" && state.ticks[k]) ? {day: state.on.s0} : null;
-  if(!testOnly && key !== state.prog && (Object.keys(state.ticks).length || Object.keys(state.km).length)){
-    if(!(await askConfirm(`Switch to a ${r.n}-week custom plan?\nYour ${progName(PROG)} ticks and distances are kept. Switch back any time to see them.`, "Switch", "Cancel"))) return false;
+  const mine = ticked(state.ticks), here = key === state.prog ? mine : ticked((state.store[key] || {}).ticks);
+  const fOld = ticked(state.ftick);
+  let fresh = !sameWeek && !testOnly;
+  if(!testOnly && !sameWeek && (here || fOld)){
+    const n = here || mine + fOld, a = await askConfirm(`Is this for a new race?\nYou have ${n} run${n===1?"":"s"} ticked from an earlier plan.\n\nStart fresh: no ticks, and your latest 6-min test sets your paces. Your old plan is kept in your backup.\n\nKeep my ticks: choose this if you\u2019re only changing the date.`, "Start fresh", "Cancel", "Keep my ticks");
+    if(!a) return false;
+    fresh = a !== "alt";
+  } else if(!testOnly && key !== state.prog && (mine || Object.keys(state.km).length)){
+    if(!(await askConfirm(`Switch to a ${r.n}-week custom plan?\nYour ${progName(PROG)} ticks and distances are kept in your backup.`, "Switch", "Cancel"))) return false;
   }
+  if(fresh) startFresh(key);
   const track = (document.querySelector('input[name="fndq"]:checked') || {}).value || "b";
-  const keepF = state.custom && state.custom.fnd && r.far && state.custom.fnd.from === toISO(r.from) ? state.custom.fnd : null;
-  state.custom = {race: $("raceDate").value, level: lv, start: toISO(r.start), n: r.n, x: !!r.early};
-  if(r.far) state.custom.fnd = {from: toISO(r.from), weeks: r.fw, track: keepF && keepF.track === track ? keepF.track : track};
+  state.custom = {race: $("raceDate").value, level: lv, start, n: r.n, x: !!r.early};
+  if(r.far) state.custom.fnd = {from: keepF ? keepF.from : toISO(r.from), weeks: keepF ? keepF.weeks : r.fw, track};
   state.start = toISO(r.start);           // the calendar starts where the plan does
   if($("startDate")) $("startDate").value = state.start;
   ensureProgram(key);
@@ -2657,7 +2687,7 @@ async function buildPlan(quiet){
   if(typeof renderDays === "function") renderDays();
   customOpen = false;                     // plan built: fold the setup away
   renderProgPick();
-  viewWeek = defaultWeek(); render(); updateStrip();
+  viewWeek = defaultWeek(); render(); updateStrip(); queueSync();
   if(!quiet){
     if(state.unlocked){ setTab("week"); toast("Your plan is ready."); }
     else { $("youBox").scrollIntoView({behavior: calm() ? "auto" : "smooth", block:"start"}); toast("Plan built. Now add your details."); }
