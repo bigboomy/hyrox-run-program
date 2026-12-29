@@ -835,6 +835,17 @@ function patchHtml(box, html){
   const t = document.createElement("template"); t.innerHTML = html;
   patchKids(box, t.content);
 }
+/* Same, for the list of weeks: only weeks whose HTML changed since last time are touched. Nearly every tap changes
+   one or two weeks, and a long plan has fifty. Anything typed in a week clears its entry, so it's always redrawn. */
+const drawn = new Map();
+function patchWeeks(box, parts){
+  const same = parts.length === drawn.size && [...drawn.keys()].every((id, i) => id === parts[i].id && $(id));
+  if(!same){ patchHtml(box, parts.map(p => p.html).join("")); drawn.clear(); }
+  parts.forEach(p => {
+    if(same && drawn.get(p.id) !== p.html){ const t = document.createElement("template"); t.innerHTML = p.html; patchNode($(p.id), t.content.firstElementChild); }
+    drawn.set(p.id, p.html);
+  });
+}
 const patchKey = n => n.nodeType !== 1 ? "#" + n.nodeType : n.id ? n.tagName + "#" + n.id : n.tagName + "." + (n.getAttribute("class") || "").split(" ")[0];
 function patchKids(from, to){
   let a = from.firstChild;
@@ -953,13 +964,15 @@ function render(){
 
   // program
   if(!weekList().some(w => w.id === viewWeek)) viewWeek = defaultWeek();
+  const parts = [];
   let html = "", cur = -1, total = 0, done = 0;
+  const endWeek = () => { if(cur !== -1) parts.push({id:"wk"+cur, html: html + bonusHtml(cur, hr) + (cur > 0 ? extrasHtml("w"+cur, cur) : "") + "</section>"}); html = ""; };
   const pwNow = planWeekNow();
   const wk = {};
   PROGRAM.forEach((s,i)=>{ const o = wk[s.w] || (wk[s.w] = {n:0, d:0}); o.n++; if(state.ticks["s"+i]) o.d++; });
   PROGRAM.forEach((s,i)=>{
     if(s.w!==cur){
-      if(cur!==-1) html += bonusHtml(cur, hr) + (cur > 0 ? extrasHtml("w"+cur, cur) : "") + "</section>";
+      endWeek();
       cur = s.w;
       const src = srcForWeek(s.w);
       const isNow = s.w > 0 && s.w === pwNow;
@@ -970,11 +983,11 @@ function render(){
     total++; if(state.ticks["s"+i]) done++;
     html += carriedHere(i) && s.w !== pwNow ? movedHtml(s, i) : sessHtml(s, i, hr);
   });
-  html += bonusHtml(cur, hr) + extrasHtml("w"+cur, cur) + "</section>";
-  html = fndHtml(hr) + html;
-  if(!hasT && state.unlocked) html = `<div class="empty noprint">Add your 6-minute test distance to see your paces.<br><button type="button" class="btn ghost" data-tab="setup" data-focus="test">Add my test</button></div>` + html;
-  if(!hasPlan()) html = `<div class="empty noprint">This is an example 12-week plan.<br><button type="button" class="btn ghost" data-tab="setup" data-focus="plan">Build my own</button></div>` + html;
-  patchHtml($("program"), html);
+  endWeek();
+  parts.unshift(...fndParts(hr));
+  if(!hasT && state.unlocked) parts.unshift({id:"needTest", html:`<div class="empty noprint" id="needTest">Add your 6-minute test distance to see your paces.<br><button type="button" class="btn ghost" data-tab="setup" data-focus="test">Add my test</button></div>`});
+  if(!hasPlan()) parts.unshift({id:"needPlan", html:`<div class="empty noprint" id="needPlan">This is an example 12-week plan.<br><button type="button" class="btn ghost" data-tab="setup" data-focus="plan">Build my own</button></div>`});
+  patchWeeks($("program"), parts);
   $("progress").textContent = `${done} of ${total} sessions done`;
 }
 
@@ -1105,14 +1118,14 @@ function fndCheckHtml(s){
     <p class="hint">Use the same route or track and the same version each time. Switching version starts a new baseline.</p>
   </div>`;
 }
-function fndHtml(hr){
-  const f = fnd(); if(!f) return "";
+function fndParts(hr){
+  const f = fnd(); if(!f) return [];
   const now = fndWeekNow(), sched = fndSchedule(), b = f.track === "b";
   const ft = state.ftick || {}, logs = state.flog || {};
-  let html = `<div class="fndhead${viewWeek.startsWith("wkf")?" sel":""}"><h2>Foundation</h2><p>${f.weeks} week${f.weeks===1?"":"s"} to build your base before the race block starts on ${fmtDay(parseISO(state.custom.start))}. ${b ? "Run/walk, building to 30 minutes non-stop." : "Easy running plus one light fartlek or hill session."}</p></div>`;
+  const parts = [{id:"fndhead", html:`<div id="fndhead" class="fndhead${viewWeek.startsWith("wkf")?" sel":""}"><h2>Foundation</h2><p>${f.weeks} week${f.weeks===1?"":"s"} to build your base before the race block starts on ${fmtDay(parseISO(state.custom.start))}. ${b ? "Run/walk, building to 30 minutes non-stop." : "Easy running plus one light fartlek or hill session."}</p></div>`}];
   sched.forEach(wk => {
     const k = wk.k, S = fndSessions(wk), d = S.filter(s => ft[s.id]).length;
-    html += `<section class="week fnd${k===now?" now":""}${viewWeek==="wkf"+k?" sel":""}" id="wkf${k}"><h2>Week F${k}<span class="phase">${wk.easier ? "Easier week" : "Foundation"}</span>${k===now ? `<span class="nowtag">This week</span>` : ""}<span class="wpct">${Math.round(d/S.length*100)}%</span></h2>
+    let html = `<section class="week fnd${k===now?" now":""}${viewWeek==="wkf"+k?" sel":""}" id="wkf${k}"><h2>Week F${k}<span class="phase">${wk.easier ? "Easier week" : "Foundation"}</span>${k===now ? `<span class="nowtag">This week</span>` : ""}<span class="wpct">${Math.round(d/S.length*100)}%</span></h2>
       <p class="fndmeta">${fmtDay(fndMonday(k))} – ${fmtDay(addDays(fndMonday(k),6))} · about ${wk.total} min running · ${esc(wk.how)}</p>
       <p class="fndstr">${esc(FND_WHY.strength)}</p>`;
     S.forEach(s => {
@@ -1133,9 +1146,9 @@ function fndHtml(hr){
         </details>${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${shareBtn(id)}</div>`}</div>`;
     });
     if(k === f.weeks) html += `<p class="fndlast">Run 3 this week is your <b>6-minute test</b>. Tick it under Test. It sets your paces for the race block.</p><button type="button" class="btn ghost" data-week="wk0">Go to the test</button>`;
-    html += extrasHtml("f"+k, null) + `</section>`;
+    parts.push({id:"wkf"+k, html: html + extrasHtml("f"+k, null) + `</section>`});
   });
-  return html;
+  return parts;
 }
 
 /* ============================ ADD A RUN (extras) ============================
@@ -1380,6 +1393,7 @@ $("cfModal").addEventListener("click", e=>{ if(e.target === $("cfModal")) cfClos
 document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal").hidden) cfClose(false); });
 
 /* ============================ EVENTS ============================ */
+["input","change"].forEach(t => $("program").addEventListener(t, e => { const w = e.target.closest(".week"); if(w) drawn.set(w.id, ""); }, true));
 ["name","age","email","test","retest","retest2","test1"].forEach(k=>{
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); if(k === "test1") queueSync(); });
