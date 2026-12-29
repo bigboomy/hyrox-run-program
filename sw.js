@@ -15,7 +15,10 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(req, { cache: "no-cache" })
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })
-      .catch(() => caches.match(req).then(hit => hit || caches.match("./")))
+      .then(res => {
+        if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(req, copy))); return res; }
+        return caches.match(req).then(hit => hit || res);   // a server error page never replaces a good copy
+      })
+      .catch(() => caches.match(req).then(hit => hit || (req.mode === "navigate" ? caches.match("./") : Response.error())))
   );
 });

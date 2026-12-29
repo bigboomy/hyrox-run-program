@@ -306,6 +306,12 @@ function speeds(d){
 }
 function fmt(sec){ sec=Math.round(sec); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
 function pace(v){ return {main:fmt(1000/v), fast:fmt(1000/(v*1.05)), slow:fmt(1000/(v*0.95))}; }
+// The pace to run a session at: goal race pace for race-pace and half-sim runs when there is one, else its zone.
+function sessionPace(s, sp){
+  const rp = s.racePace || s.halfSim ? racePlan() : null;
+  if(rp) return {name:"Race pace", main:fmt(rp.pace)};
+  return s.zone && s.zone !== "hr" && sp ? Object.assign({name:ZONES[s.zone].name}, pace(sp[s.zone])) : null;
+}
 const valid = d => Number.isFinite(d) && d>=600 && d<=2600;
 const validAge = a => Number.isInteger(a) && a>=12 && a<=90;
 const MAF_SHORT = {"-10":"Recovering or on medication (−10)", "-5":"New, returning, injured or often sick (−5)", "0":"Training consistently, up to 2 yrs (0)", "5":"Training 2+ yrs and progressing (+5)"};
@@ -1377,6 +1383,12 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); if(k === "test1") queueSync(); });
 });
+["test","retest","retest2"].forEach(k=> $(k).addEventListener("change", ()=>{
+  const i = PROGRAM.findIndex(s => s.test && s.w < PROG.weeks && testField(s) === k), id = "s"+i;
+  if(i < 0 || state.ticks[id] || !valid(parseFloat(state[k]))) return;
+  state.ticks[id] = true; markDay(id, true); save(state); render(); updateStrip(); queueSync();
+  toast(`${PROGRAM[i].w ? tickName(id) : "6-min test"} ticked, done ${dayWord(runDate(id)).replace(/^[TY](?=oday|ester)/, c => c.toLowerCase())}`, null, 8000, id);
+}));
 ["restHr","peakHr"].forEach(k=>{
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); renderHr(); render(); updateSummaries(); });
@@ -1440,14 +1452,14 @@ $("program").addEventListener("change", async e=>{
   }
   if(e.target.id[0] === "f"){ (state.ftick || (state.ftick = {}))[e.target.id] = e.target.checked; }
   else state.ticks[e.target.id] = e.target.checked;
-  const id = e.target.id, on = e.target.checked, wasDay = dayMap(id)[id];
+  const id = e.target.id, on = e.target.checked, wasDay = dayMap(id)[id], wasSkip = state.skip[id];
   markDay(id, on);
   save(state);
   openDone.delete(id);
   renderRow(id); queueSync();
   if(on) toast(`${tickName(id)} done ${dayWord(runDate(id)).replace(/^[TY](?=oday|ester)/, c => c.toLowerCase())}`, ()=>{
     if(id[0] === "f") state.ftick[id] = false; else state.ticks[id] = false;
-    markDay(id, false); if(wasDay) dayMap(id)[id] = wasDay;
+    markDay(id, false); if(wasDay) dayMap(id)[id] = wasDay; if(wasSkip) state.skip[id] = true;
     save(state); renderRow(id); queueSync();
   }, 8000, id);
   else hideToast();
@@ -1457,7 +1469,7 @@ function markDay(id, on){
   if(!on){ delete dayMap(id)[id]; return; }
   dayMap(id)[id] = runDate(id) || today();
   const pw = carryWeek();
-  if(id[0] === "s"){ delete state.skip[id]; if(pw && +id.slice(1) === carriedTestId(pw)) state.carry["t"+pw] = id; }
+  if(id[0] === "s"){ delete state.skip[id]; if(pw && +id.slice(1) === carriedTestId(pw) && viewWeek === "wk"+pw) state.carry["t"+pw] = id; }
 }
 function tickName(id){
   if(id[0] === "f") return "Run F" + id.slice(1).replace("_", ".");
@@ -1540,7 +1552,7 @@ $("program").addEventListener("click", async e=>{
   const ad = e.target.closest("[data-addrun]"); if(ad){ openAddRun(ad.dataset.addrun); return; }
   const dx = e.target.closest("[data-delx]");
   if(dx){ if(!(await askConfirm("Remove this extra run?", "Remove", "Keep it"))) return;
-    extrasOf(dx.dataset.delx).splice(+dx.dataset.j, 1); save(state); render(); updateStrip(); }
+    extrasOf(dx.dataset.delx).splice(+dx.dataset.j, 1); save(state); render(); updateStrip(); queueSync(); }
 });
 // Add a run modal
 document.querySelectorAll('input[name="artype"]').forEach(r => r.addEventListener("change", arTypeChanged));
@@ -1809,7 +1821,7 @@ function shareLines(i){
   const key = s.zone || "ink";
   let target = "";
   if(s.zone==="hr") target = hr ? `Zone 2 · ${hr.text}` : "Zone 2 heart rate";
-  else if(s.zone && sp) target = `${ZONES[s.zone].name} · ${pace(sp[s.zone]).main} /km`;
+  else if(s.zone && sessionPace(s, sp)){ const p = sessionPace(s, sp); target = `${p.name} · ${p.main} /km`; }
   else if(s.zone) target = ZONES[s.zone].name;
   else if(s.test && s.w===0 && valid(t)) target = `${t} m in 6 minutes`;
   else if(s.test && s.w===PROG.retest && valid(r)) target = `${r} m in 6 minutes`;
@@ -2007,6 +2019,7 @@ function drawShare(canvas, i){
 function drawProgress(canvas){
   const p = progressTotals();
   const cur = PROGRAM.find((s,i)=> s.w>0 && !state.ticks["s"+i]) || PROGRAM[PROGRAM.length-1];
+  const cw = calendarWeek(), wkNow = cw.startsWith("wkf") ? `FOUNDATION WEEK ${cw.slice(3)}` : `WEEK ${cw ? cw.slice(2) : cur.w} \u00b7 ${PHASES[cw ? +cw.slice(2) : cur.w].toUpperCase()}`;
   const accent = shMono ? "#FFFFFF" : "#E4B700";
   const fg = "#FFFFFF";
   const W = 1080, H = 1920, PAD = 80, BAR = 14;
@@ -2024,7 +2037,7 @@ function drawProgress(canvas){
 
   ctx.fillStyle = accent; ctx.font = `600 38px "Barlow", Arial, sans-serif`;
   const wk = weekWindow(weekOffset), past = weekOffset < 0;
-  ctx.fillText(past ? `${fmtDay(wk.start)} \u2013 ${fmtDay(wk.last)}`.toUpperCase() : `WEEK ${cur.w} \u00b7 ${PHASES[cur.w].toUpperCase()}`, x, y); y += 40;
+  ctx.fillText(past ? `${fmtDay(wk.start)} \u2013 ${fmtDay(wk.last)}`.toUpperCase() : wkNow, x, y); y += 40;
 
   // this week is the hero number
   ctx.fillStyle = fg; ctx.font = `800 210px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
@@ -2251,12 +2264,12 @@ function buildPDF(){
     // right column
     const rx = W - M;
     if (s.zone) {
-      const key = s.zone, label = key === "hr" ? "ZONE 2" : ZONES[key].name.toUpperCase();
+      const key = s.zone, p = sessionPace(s, sp), label = key === "hr" ? "ZONE 2" : (p ? p.name : ZONES[key].name).toUpperCase();
       doc.setFont("helvetica","bold"); doc.setFontSize(7.5); doc.setTextColor(...COL[key]); doc.text(label, rx, y+2.6, {align:"right"});
       doc.setFontSize(11); doc.setTextColor(...COL.ink);
       if (key === "hr") { doc.text(hr ? pdfText(hr.text) : "Enter age", rx, y+7.3, {align:"right"}); }
-      else if (sp) { const p = pace(sp[key]); doc.text(p.main + " /km", rx, y+7.3, {align:"right"});
-        doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...COL.muted); doc.text(p.fast + "-" + p.slow, rx, y+10.8, {align:"right"}); }
+      else if (p) { doc.text(p.main + " /km", rx, y+7.3, {align:"right"});
+        if (p.fast) { doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...COL.muted); doc.text(p.fast + "-" + p.slow, rx, y+10.8, {align:"right"}); } }
       else { doc.text("Enter test", rx, y+7.3, {align:"right"}); }
     }
     y += rowH;
@@ -2480,9 +2493,9 @@ function buildEvents(fromWeek, toWeek, includeTest){
       title = `${ZONE_ICON.hr} ${s.title} – ${s.work}${hr?" @ "+hr.text:""}`;
       desc.push(hr ? `Zone 2 heart rate: ${hr.text}. Stay between ${hr.low} and ${hr.high} bpm; walk if you go over ${hr.high} (Maffetone MAF, 180 \u2212 age \u00b1 5).` : "Enter your age in the app to see your Zone 2 heart rate.");
     } else if(s.zone){
-      const p = sp ? pace(sp[s.zone]) : null;
+      const p = sessionPace(s, sp);
       title = `${ZONE_ICON[s.zone]} ${s.title} – ${s.work}${p?" @ "+p.main+"/km":""}`;
-      desc.push(p ? `${ZONES[s.zone].name} pace: ${p.main} /km (range ${p.fast}–${p.slow})` : "Enter your 6-min test in the app to see your pace.");
+      desc.push(p ? `${p.name === "Race pace" ? "Goal race" : p.name} pace: ${p.main} /km${p.fast ? ` (range ${p.fast}–${p.slow})` : ""}` : "Enter your 6-min test in the app to see your pace.");
     } else {
       title = `📋 ${s.title} – ${s.work}`;
     }
@@ -2595,7 +2608,9 @@ async function buildPlan(quiet){
   const r = customFromRace($("raceDate").value), lv = $("level").value;
   if(r.err){ const m = $("customMsg"); m.className = "cbmsg bad"; m.textContent = r.err; return false; }
   const key = `c${r.n}${lv}${r.early ? "x" : ""}`;
-  if(key !== state.prog && (Object.keys(state.ticks).length || Object.keys(state.km).length)){
+  // Only the 6-min test done on the example plan: bring it along, nothing to ask about.
+  const testOnly = !hasPlan() && state.ticks.s0 && !Object.keys(state.km).length && !Object.keys(state.ticks).some(k => k !== "s0" && state.ticks[k]) ? {day: state.on.s0} : null;
+  if(!testOnly && key !== state.prog && (Object.keys(state.ticks).length || Object.keys(state.km).length)){
     if(!(await askConfirm(`Switch to a ${r.n}-week custom plan?\nYour ${progName(PROG)} ticks and distances are kept. Switch back any time to see them.`, "Switch", "Cancel"))) return false;
   }
   const track = (document.querySelector('input[name="fndq"]:checked') || {}).value || "b";
@@ -2607,7 +2622,10 @@ async function buildPlan(quiet){
   ensureProgram(key);
   customOpen = true;
   if(key === state.prog){ save(state); renderProgPick(); render(); updateStrip(); updateCalHints(); updateSummaries(); }
-  else setProgram(key);
+  else {
+    setProgram(key);
+    if(testOnly && !state.ticks.s0){ state.ticks.s0 = true; if(testOnly.day) state.on.s0 = testOnly.day; save(state); }
+  }
   if(typeof renderDays === "function") renderDays();
   customOpen = false;                     // plan built: fold the setup away
   renderProgPick();
@@ -2685,6 +2703,16 @@ renderBackup();
 updateSummaries();
 applyLock();
 updateStrip();
+
+// Left open since another day: move on to the right week when the athlete comes back to it.
+let shownDay = today();
+document.addEventListener("visibilitychange", ()=>{
+  if(document.hidden || shownDay === today()) return;
+  const was = viewWeek, wasNow = lastNow; shownDay = today(); lastNow = calendarWeek();
+  if(was === wasNow) viewWeek = defaultWeek();
+  render(); updateStrip();
+});
+let lastNow = calendarWeek();
 
 /* ============================ TAB BAR, DIALOGS ============================ */
 document.addEventListener("click", e=>{
