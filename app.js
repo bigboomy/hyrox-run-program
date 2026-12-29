@@ -13,6 +13,14 @@ const SHEET_URL = "https://script.google.com/macros/s/AKfycbzeVEf0PtRQXtfWDlQWQb
 const TEST_NOTE   = "Warm-up: 10-minute easy Zone 2 jog. The test: 6-minute hard effort. Log it: record your total distance for the 6-minute portion, so your Aerobic, Threshold and VO2max zones can be calculated.";
 const RETEST_NOTE = "Same as the first test: 10-minute easy Zone 2 warm-up, then 6 minutes hard. Enter the distance in the app — it updates your paces for the rest of the program.";
 const TEST_SESSION   = {w:0, run:"Test", title:"6-min test", zone:null, work:"6-minute max distance test", note:TEST_NOTE, test:true};
+// Two separate max efforts (aerobiccapacity.com): the 1-min distance is never the first minute of the 6-min test.
+const ONE_MIN_HOW = [
+  "Do it before the 6-minute test, after your 10-minute warm-up.",
+  "Run as far as you can in 1 minute, flat out. Record the distance.",
+  "Walk or jog easy for at least 15 minutes, then do the 6-minute test.",
+  "Want fresh legs for the 6 minutes? Do the 1-minute test on another day that week. Your 6-minute result sets your paces.",
+  "Don\u2019t use the first minute of your 6-minute test. You\u2019ll be pacing yourself, so the result won\u2019t be right."
+];
 const RETEST_SESSION = {run:"Run 3", title:"Retest", zone:null, work:"6-minute max distance retest", note:RETEST_NOTE, test:true};
 const TWO_RUN_NOTE = "From here: 2 runs a week. Add compromised running and erg work, and prioritise leg recovery.";
 const RACE_PACE_NOTE = "Feel the pace and check your watch as little as possible.";
@@ -344,13 +352,19 @@ function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){}
 let state = Object.assign({name:"",age:"",maf:"0",sent:"",email:"",coach:"",test:"",retest:"",retest2:"",test1:"",restHr:"",peakHr:"",prog:DEFAULT_KEY,ticks:{},km:{},days:[],start:"",store:{},custom:{race:"",level:"r",start:"",n:0}}, load());
 if(!state.custom) state.custom = {race:"",level:"r",start:"",n:0};
 if(!state.store) state.store = {};
+/* What belongs to one plan: ticks, km, the day each run was done (on), runs skipped (skip) and the run
+   brought into each week (carry, by week number). fon holds the days for Foundation runs. */
+const PLAN_KEYS = ["ticks","km","on","skip","carry"];
+function park(){ return Object.fromEntries(PLAN_KEYS.map(k => [k, state[k] || {}])); }
+function unpark(p){ PLAN_KEYS.forEach(k => { state[k] = (p && p[k]) || {}; }); }
+unpark(state); if(!state.fon) state.fon = {};
 if(!state.race) state.race = {fin:"", last:"", run:"", rox:"", stn:""};
 if(!/^c/.test(state.prog)){
   // Athlete was on a retired fixed program: park that progress and move to their custom plan (or the example).
-  state.store[state.prog] = {ticks: state.ticks || {}, km: state.km || {}};
+  state.store[state.prog] = park();
   const ck = state.custom.n ? `c${state.custom.n}${state.custom.level}${state.custom.x ? "x" : ""}` : DEFAULT_KEY;
   const next = state.store[ck] || {ticks:{}, km:{}};
-  state.prog = ck; state.ticks = next.ticks || {}; state.km = next.km || {};
+  state.prog = ck; unpark(next);
   save(state);
 }
 if(!ensureProgram(state.prog)) state.prog = DEFAULT_KEY;
@@ -361,11 +375,10 @@ PROG = PROGRAMS[state.prog]; PROGRAM = PROG.sessions; PHASES = PROG.phases;
    whatever was saved for the new one, so a switch never destroys history. */
 function setProgram(key){
   if(!ensureProgram(key) || key === state.prog) return;
-  state.store[state.prog] = {ticks: state.ticks, km: state.km};
+  state.store[state.prog] = park();
   const next = state.store[key] || {ticks:{}, km:{}};
   state.prog = key;
-  state.ticks = next.ticks || {};
-  state.km = next.km || {};
+  unpark(next);
   PROG = PROGRAMS[key]; PROGRAM = PROG.sessions; PHASES = PROG.phases;
   save(state);
   viewWeek = "";
@@ -759,6 +772,15 @@ function setTab(tab, focus){
 /* ============================ WHAT'S NEW ============================
    Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
 const NEWS = [
+  {id:4, when:"29 December 2026", title:"Missed a run last week?", items:[
+    ["Bring one run over", "A run left from last week now shows at the top of this week. Do it by Sunday and it counts, or skip it. You can bring one a week. A missed test always comes with you."],
+    ["The day you did it", "Ticking a run saves today\u2019s date. Ran it yesterday and forgot to tick? Tap Change day, or open the run\u2019s Details."]
+  ]},
+  {id:3, when:"28 December 2026", title:"Optional 1-minute test", items:[
+    ["On your test days", "You can add a 1-minute test before the 6-minute one. Together they show whether speed or endurance should be your priority. Open Optional 1-min test on the test card to see how. Skip it if you like, your paces only need the 6-minute test."],
+    ["Copying the test", "Tap the share button on the test, then Workout. Turn on Include the 1-min test to copy both."],
+    ["Open warm-up and cool-down", "Every workout you copy now starts and ends with an open step. Take as long as you need, then press lap."]
+  ]},
   {id:2, when:"24 December 2026", title:"Race pace from your own race", items:[
     ["Race pace calculator", "Raced before? Enter your last finish, running and Roxzone times, plus a goal. Your race-pace runs then use your own pace. You can change your station time to see how it moves your race pace. If you had already set a goal, add your last race too. Until you do, those runs use your threshold pace.", ["race", "Open race pace calculator"]],
     ["Copy a workout", "Tap the share button on a run, then Workout. It copies the full session as text, so you can paste it into an app like ROXFIT. Check the steps before you use it."],
@@ -792,8 +814,9 @@ function openMore(){
 function closeMore(){ if($("moreSheet").hidden) return; $("moreSheet").hidden = true; paintTabs(); }
 
 let toastTimer = 0, toastUndo = null;
-function toast(msg, undo, ms){
+function toast(msg, undo, ms, dayId){
   clearTimeout(toastTimer); toastUndo = undo || null;
+  $("toastDay").hidden = !dayId; $("toastDay").dataset.day = dayId || "";
   $("toast").hidden = false; $("toastMsg").textContent = msg; $("toastUndo").hidden = !undo;
   toastTimer = setTimeout(hideToast, ms || 6000);
 }
@@ -845,6 +868,50 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 // Ticked sessions show as one short line so the next run is easy to reach.
 // Ids in here are ticked sessions the athlete has opened back up (this visit only).
 const openDone = new Set();
+function sessHtml(s, i, hr, from){
+    const id = "s"+i, checked = !!state.ticks[id];
+    const logged = !!(state.km[id] && state.km[id].km > 0);
+    const planned = plannedKm(s.work);
+    const sp = speedsForWeek(s.w);
+    let paceHtml = "";
+    if(s.zone==="hr"){
+      paceHtml = `<span class="pill hr">Zone 2</span>` + (hr ? `<b>${hr.text}</b><span>Heart rate</span>` : `<span>Enter your age</span>`);
+    } else if(s.zone){
+      paceHtml = `<span class="pill ${s.zone}">${ZONES[s.zone].name}</span>`;
+      const rsx = (s.racePace || s.halfSim) ? racePlan() : null;
+      if(rsx) paceHtml = paceHtml.replace(`>${ZONES[s.zone].name}<`, ">Race pace<") + `<b>${fmt(rsx.pace)} /km</b><span>race pace</span><span class="rpe">Goal ${fmtH(rsx.fin)}</span>`;
+      else if(sp){ const p = pace(sp[s.zone]); paceHtml += `<b>${p.main} /km</b><span>${p.fast}–${p.slow}</span><span class="rpe">${ZONES[s.zone].rpe}</span>`; }
+      else paceHtml += `<span>Enter test</span>`;
+    }
+    const sx = sessionParts(s, sp);
+    if(sx.go) paceHtml += `<div class="gohr">Go \u2264 ${sx.go} bpm</div>`;
+    const spec = (sx.warm ? `<span class="k">Warm-up</span><span class="v">${esc(sx.warm)}</span>` : "") +
+                 (sx.cool ? `<span class="k">Cool-down</span><span class="v">${esc(sx.cool)}</span>` : "") +
+                 (sx.rest ? `<span class="k">Rest</span><span class="v">${esc(sx.rest)}</span>` : "") +
+                 (sx.round ? `<span class="k">Rounds</span><span class="v">${esc(sx.round)}</span>` : "") +
+                 "";
+    const opts = [["Gym option", sx.gym], ["Float option", sx.flt]].filter(o => o[1])
+      .map(o => `<details class="howto optd"><summary>${o[0]}</summary><div>${esc(o[1])}</div></details>`).join("");
+    const tf = !s.test ? "" : s.w === 0 ? "test" : s.w === PROG.retest ? "retest" : s.w === PROG.retest2 ? "retest2" : "";
+    const min = checked && !openDone.has(id);
+    return `<div class="sess${s.opt?" opt":""}${s.test?" test":""}${checked?" done":""}${min?" min":""}">
+      <input type="checkbox" id="${id}" ${checked?"checked":""} aria-label="Mark ${esc(s.run)} week ${s.w} done">
+      <label class="what" for="${id}"><div class="run">${esc(runLabel(s))}${from ? ` <span class="ctag">Carried over from ${weekWord(s.w)}</span>` : state.skip[id] && !checked ? ` <span class="ctag">Skipped</span>` : ""}</div><div class="title">${esc(s.title)}</div>
+        <div class="work">${s.stridesAfter ? esc(s.work).replace(" + ", "<br>+ ") : esc(s.work)}</div></label>
+      <div class="pace">${paceHtml}</div>
+      ${from && !checked ? `<p class="cnote">${esc(carryTip(s))}${s.test ? "" : ` <button type="button" class="clink" data-uncarry="${id}">Skip it instead</button>`}</p>` : ""}
+      ${spec || sx.note ? `<div class="info">${spec?`<div class="spec">${spec}</div>`:""}${sx.note?`<div class="note">${esc(sx.note)}</div>`:""}</div>` : ""}
+      ${tf ? `<button type="button" class="btn golog" data-tab="setup" data-focus="${tf}">${state[tf] ? `Change my distance (${esc(state[tf])} m)` : "Enter my distance"}</button>` : ""}
+      ${WATCH_OK(s) ? `<div class="watbox"><button class="wat" type="button" data-wat="${i}">\u231a Add to watch (test)</button><span class="watmsg" role="status"></span><details class="howto"><summary>How to put it on your Garmin</summary><ul>${WATCH_GUIDE.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details></div>` : ""}
+      ${checked ? `<div class="mini">${miniDone(id, logged ? km2(state.km[id].km) + " km" : "")}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
+      ${s.test ? `<div class="acts">${tf ? `<details class="howto optd"><summary>Optional 1-min test</summary><div><p>Shows whether speed or endurance should be your priority.</p><ul>${ONE_MIN_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul><button type="button" class="btn ghost" data-tab="setup" data-focus="test1">${state.test1 ? `Change my 1-min distance (${esc(state.test1)} m)` : "Enter my 1-min distance"}</button></div></details>` : ""}${shareBtn(id)}</div>` : `<div class="acts"><details class="logbox" id="log${i}" ${logged?"open":""}>
+        <summary>${logged ? `<span class="logged">✓ ${km2(state.km[id].km)} km logged</span>` : "Log run"}</summary>
+        <div class="logrow"><span>Distance</span>
+          <input type="number" step="0.01" min="0" max="80" inputmode="decimal" data-km="${id}" value="${logged ? km2(state.km[id].km) : ""}" placeholder="${planned ? km2(planned) : "0.00"}" aria-label="Distance in km">
+          <span class="unit">km</span>
+        </div>
+      </details>${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${opts}${shareBtn(id)}</div>`}</div>`;
+}
 function render(){
   const t = parseFloat(state.test), r = parseFloat(state.retest);
   const hasT = valid(t), hasR = valid(r);
@@ -890,50 +957,11 @@ function render(){
       const src = srcForWeek(s.w);
       const isNow = s.w > 0 && s.w === pwNow;
       html += `<section class="week${isNow?" now":""}${viewWeek==="wk"+s.w?" sel":""}" id="wk${s.w}"><h2>${s.w===0?"Before you start":"Week "+s.w}<span class="phase">${s.w===0?"":PHASES[s.w]}</span>${isNow ? `<span class="nowtag">This week</span>` : ""}<span class="wpct" title="${wk[s.w].d} of ${wk[s.w].n} done">${Math.round(wk[s.w].d/wk[s.w].n*100)}%</span><span class="src">${src}</span></h2>`;
+      if(isNow) html += carryHtml(hr);
       if(s.w===0) html += `<a class="btn ghost trackbtn noprint" id="trackLink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=running+track+near+me">Find a running track near me</a>`;
     }
-    const id = "s"+i, checked = !!state.ticks[id];
-    const logged = !!(state.km[id] && state.km[id].km > 0);
-    const planned = plannedKm(s.work);
-    total++; if(checked) done++;
-    const sp = speedsForWeek(s.w);
-    let paceHtml = "";
-    if(s.zone==="hr"){
-      paceHtml = `<span class="pill hr">Zone 2</span>` + (hr ? `<b>${hr.text}</b><span>Heart rate</span>` : `<span>Enter your age</span>`);
-    } else if(s.zone){
-      paceHtml = `<span class="pill ${s.zone}">${ZONES[s.zone].name}</span>`;
-      const rsx = (s.racePace || s.halfSim) ? racePlan() : null;
-      if(rsx) paceHtml = paceHtml.replace(`>${ZONES[s.zone].name}<`, ">Race pace<") + `<b>${fmt(rsx.pace)} /km</b><span>race pace</span><span class="rpe">Goal ${fmtH(rsx.fin)}</span>`;
-      else if(sp){ const p = pace(sp[s.zone]); paceHtml += `<b>${p.main} /km</b><span>${p.fast}–${p.slow}</span><span class="rpe">${ZONES[s.zone].rpe}</span>`; }
-      else paceHtml += `<span>Enter test</span>`;
-    }
-    const sx = sessionParts(s, sp);
-    if(sx.go) paceHtml += `<div class="gohr">Go \u2264 ${sx.go} bpm</div>`;
-    const spec = (sx.warm ? `<span class="k">Warm-up</span><span class="v">${esc(sx.warm)}</span>` : "") +
-                 (sx.cool ? `<span class="k">Cool-down</span><span class="v">${esc(sx.cool)}</span>` : "") +
-                 (sx.rest ? `<span class="k">Rest</span><span class="v">${esc(sx.rest)}</span>` : "") +
-                 (sx.round ? `<span class="k">Rounds</span><span class="v">${esc(sx.round)}</span>` : "") +
-                 "";
-    const opts = [["Gym option", sx.gym], ["Float option", sx.flt]].filter(o => o[1])
-      .map(o => `<details class="howto optd"><summary>${o[0]}</summary><div>${esc(o[1])}</div></details>`).join("");
-    const tf = !s.test ? "" : s.w === 0 ? "test" : s.w === PROG.retest ? "retest" : s.w === PROG.retest2 ? "retest2" : "";
-    const min = checked && !openDone.has(id);
-    html += `<div class="sess${s.opt?" opt":""}${s.test?" test":""}${checked?" done":""}${min?" min":""}">
-      <input type="checkbox" id="${id}" ${checked?"checked":""} aria-label="Mark ${esc(s.run)} week ${s.w} done">
-      <label class="what" for="${id}"><div class="run">${esc(runLabel(s))}</div><div class="title">${esc(s.title)}</div>
-        <div class="work">${s.stridesAfter ? esc(s.work).replace(" + ", "<br>+ ") : esc(s.work)}</div></label>
-      <div class="pace">${paceHtml}</div>
-      ${spec || sx.note ? `<div class="info">${spec?`<div class="spec">${spec}</div>`:""}${sx.note?`<div class="note">${esc(sx.note)}</div>`:""}</div>` : ""}
-      ${tf ? `<button type="button" class="btn golog" data-tab="setup" data-focus="${tf}">${state[tf] ? `Change my distance (${esc(state[tf])} m)` : "Enter my distance"}</button>` : ""}
-      ${WATCH_OK(s) ? `<div class="watbox"><button class="wat" type="button" data-wat="${i}">\u231a Add to watch (test)</button><span class="watmsg" role="status"></span><details class="howto"><summary>How to put it on your Garmin</summary><ul>${WATCH_GUIDE.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details></div>` : ""}
-      ${checked ? `<div class="mini">${logged ? `<span class="minikm">${km2(state.km[id].km)} km</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
-      ${s.test ? `<div class="acts">${shareBtn(id)}</div>` : `<div class="acts"><details class="logbox" id="log${i}" ${logged?"open":""}>
-        <summary>${logged ? `<span class="logged">✓ ${km2(state.km[id].km)} km logged</span>` : "Log run"}</summary>
-        <div class="logrow"><span>Distance</span>
-          <input type="number" step="0.01" min="0" max="80" inputmode="decimal" data-km="${id}" value="${logged ? km2(state.km[id].km) : ""}" placeholder="${planned ? km2(planned) : "0.00"}" aria-label="Distance in km">
-          <span class="unit">km</span>
-        </div>
-      </details>${s.stridesAfter ? `<details class="howto"><summary>How to do strides</summary><ul>${STRIDES_HOW.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${opts}${shareBtn(id)}</div>`}</div>`;
+    total++; if(state.ticks["s"+i]) done++;
+    html += carriedHere(i) && s.w !== pwNow ? movedHtml(s, i) : sessHtml(s, i, hr);
   });
   html += bonusHtml(cur, hr) + extrasHtml("w"+cur, cur) + "</section>";
   html = fndHtml(hr) + html;
@@ -964,7 +992,7 @@ function bonusHtml(w, hr){
         <div class="work">${esc(s.work)}</div></label>
       <div class="pace">${paceHtml}</div>
       <div class="info"><div class="note">${esc(s.note)}</div></div>
-      ${checked ? `<div class="mini">${logged ? `<span class="minikm">${km2(state.km[id].km)} km</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
+      ${checked ? `<div class="mini">${miniDone(id, logged ? km2(state.km[id].km) + " km" : "")}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
       <div class="acts"><details class="logbox" ${logged?"open":""}>
         <summary>${logged ? `<span class="logged">\u2713 ${km2(state.km[id].km)} km logged</span>` : "Log run"}</summary>
         <div class="logrow"><span>Distance</span>
@@ -998,7 +1026,7 @@ const r5 = v => Math.max(10, Math.round(v/5)*5);
 function fnd(){ return state.custom && state.custom.fnd && state.custom.fnd.weeks > 0 ? state.custom.fnd : null; }
 function fndMonday(k){ return addDays(parseISO(fnd().from), (k-1)*7); }
 // Calendar Foundation week for today: 0 before it starts, weeks+1 once the main plan has started.
-function fndWeekNow(){ const f = fnd(); if(!f) return 0; return Math.floor((mondayOf(new Date()) - parseISO(f.from)) / WEEK_MS) + 1; }
+function fndWeekNow(){ const f = fnd(); if(!f) return 0; return Math.round((mondayOf(new Date()) - mondayOf(parseISO(f.from))) / WEEK_MS) + 1; }
 const fid = (k, n) => `f${k}_${n}`;
 function bestNonStop(){ let b = 0; Object.values(state.flog || {}).forEach(l => { const v = Number(l.ns)||0; if(v > b) b = v; }); return b; }
 // How a finished (or not) Foundation week went: easy | ok | hard | missed | future
@@ -1089,7 +1117,7 @@ function fndHtml(hr){
           <div class="work">${s.stridesAfter ? esc(s.work).replace(" + ", "<br>+ ") : esc(s.work)}</div></label>
         <div class="pace">${s.check ? "" : paceHtml}</div>
         <div class="info"><div class="note why"><b>Why:</b> ${esc(s.why)}</div></div>
-        ${checked ? `<div class="mini">${lg.min ? `<span class="minikm">${lg.min} min${lg.feel ? " · " + FEELS.find(x => x[0]===lg.feel)[1] : ""}</span>` : ""}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
+        ${checked ? `<div class="mini">${miniDone(id, lg.min ? `${lg.min} min${lg.feel ? " · " + FEELS.find(x => x[0]===lg.feel)[1] : ""}` : "")}<button type="button" class="more" data-more="${id}" aria-expanded="${!min}">${min ? "Details" : "Hide"}</button></div>` : ""}
         ${s.check ? fndCheckHtml(s) + `<div class="acts">${shareBtn(id)}</div>` : `<div class="acts"><details class="logbox" ${lg.min ? "open" : ""}>
           <summary>${lg.min ? `<span class="logged">✓ ${lg.min} min logged</span>` : "Log run"}</summary>
           <div class="logrow"><span>Time</span><input type="number" min="1" max="300" inputmode="numeric" data-fmin="${id}" value="${lg.min || ""}" placeholder="0" aria-label="Minutes"><span class="unit">min</span></div>
@@ -1139,8 +1167,120 @@ function arTypeChanged(){
   $("arRuck").hidden = t !== "ruck";
 }
 
+/* ============================ DAY DONE ============================
+   Every tick keeps the day the run was done, separate from the plan week it belongs to.
+   Ticks from before 29 Dec 2026 only have a day if a distance or time was logged. */
+const today = () => toISO(new Date());
+const dayMap = id => id[0] === "f" ? state.fon : state.on;
+function runDate(id){
+  const l = id[0] === "f" ? (state.flog || {})[id] : state.km[id];
+  return dayMap(id)[id] || (l && l.on) || "";
+}
+function setRunDate(id, iso){
+  dayMap(id)[id] = iso;
+  if(id[0] === "f"){ const l = (state.flog || {})[id]; if(l && l.on) l.on = iso; }
+  else if(state.km[id]) state.km[id].on = iso;
+}
+function dayWord(iso){
+  if(!iso) return "";
+  if(iso === today()) return "Today";
+  if(iso === toISO(addDays(new Date(), -1))) return "Yesterday";
+  return parseISO(iso).toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"});
+}
+function miniDone(id, amount){
+  const d = dayWord(runDate(id));
+  return (amount || d ? `<span class="minikm">${amount}${d ? `<small>${esc(d)}</small>` : ""}</span>` : "") +
+    `<button type="button" class="more daybtn" data-day="${id}">${d ? esc(d) + " \u00b7 change day" : "Add the day"}</button>`;
+}
+let dayId = "";
+function openDay(id){
+  dayId = id;
+  $("dayTitle").textContent = `When did you do ${id === "s0" ? "your 6-min test" : tickName(id)}?`;
+  $("dayPick").max = today(); $("dayPick").value = runDate(id) || ""; $("dayMsg").textContent = "";
+  $("dayModal").hidden = false; $("dayToday").focus();
+}
+function saveDay(iso){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)){ $("dayMsg").textContent = "Pick a day first."; return; }
+  if(iso > today()){ $("dayMsg").textContent = "That day hasn\u2019t happened yet."; return; }
+  setRunDate(dayId, iso); save(state); $("dayModal").hidden = true;
+  render(); updateStrip(); queueSync(); toast(`Saved: ${dayWord(iso)}`);
+}
+$("dayToday").addEventListener("click", ()=> saveDay(today()));
+$("dayYest").addEventListener("click", ()=> saveDay(toISO(addDays(new Date(), -1))));
+$("daySave").addEventListener("click", ()=> saveDay($("dayPick").value));
+$("dayCancel").addEventListener("click", ()=>{ $("dayModal").hidden = true; });
+$("program").addEventListener("click", e=>{ const b = e.target.closest("[data-day]"); if(b) openDay(b.dataset.day); });
+$("toastDay").addEventListener("click", ()=>{ const id = $("toastDay").dataset.day; hideToast(); if(id) openDay(id); });
+
+/* ============================ CARRIED-OVER RUNS ============================
+   A run left from last week can be done until this Sunday: one a week, picked by the athlete.
+   A missed test always comes along, until it's done or its distance is entered. Nothing carries into the last week.
+   The run keeps its own plan week; only where it shows and the day it was done change. */
+const weekWord = w => w === 0 ? "before Week 1" : "Week " + w;
+const isHard = s => !!(s.test || s.racePace || s.halfSim || s.zone === "vo2" || s.zone === "lt");
+function carryWeek(){ const pw = planWeekNow(); return pw && pw >= 1 && pw < PROG.weeks ? pw : 0; }
+const testField = s => s.w === 0 ? "test" : s.w === PROG.retest ? "retest" : "retest2";
+// The latest earlier test, if it's still to do and this week doesn't have its own.
+function carriedTest(){
+  const pw = carryWeek(), at = pw ? carriedTestId(pw) : -1;
+  if(at < 0) return -1;
+  const s = PROGRAM[at], id = "s"+at;
+  if(state.ticks[id]) return runInWeek(id, 0) && state.carry["t"+pw] === id ? at : -1;
+  return valid(parseFloat(state[testField(s)])) ? -1 : at;
+}
+function runInWeek(id, off){ const d = runDate(id); if(!d) return false; const w = weekWindow(off), x = parseISO(d); return x >= w.start && x < w.end; }
+// Index of the test on offer this week, ticked or not (used as it's being ticked).
+function carriedTestId(pw){ let at = -1; if(!PROGRAM.some(s => s.test && s.w === pw)) PROGRAM.forEach((s,i) => { if(s.test && s.w < pw) at = i; }); return at; }
+// The run the athlete chose to bring into this week.
+function carriedRun(){
+  const pw = carryWeek(), id = pw && state.carry[pw]; if(!id) return -1;
+  const i = +id.slice(1), s = PROGRAM[i];
+  if(!s || s.w !== pw-1 || s.test) return -1;
+  return state.ticks[id] && !runInWeek(id, 0) ? -1 : i;   // really done last week: it goes home and frees the slot
+}
+function carriedHere(i){ return i === carriedRun() || i === carriedTest(); }
+// Last week's runs still on offer. Empty once one has been picked, or one was done late this week.
+function carryChoices(){
+  const pw = carryWeek(); if(!pw || carriedRun() >= 0) return [];
+  const last = PROGRAM.map((s,i) => ({s, i, id:"s"+i})).filter(x => x.s.w === pw-1 && x.s.w > 0 && !x.s.test);
+  if(last.some(x => state.ticks[x.id] && runInWeek(x.id, 0))) return [];
+  return last.filter(x => !state.ticks[x.id] && !state.skip[x.id]);
+}
+function carryTip(s){
+  if(s.test) return "Do this before your next Speed run, so your paces are right.";
+  if(PHASES[carryWeek()] === "Deload" && isHard(s)) return "This is your easier week. Only do this one if you feel fresh.";
+  return isHard(s) ? "Leave an easy day between this and your next hard run." : "This is an easy one. Fit it between your harder runs.";
+}
+function carryHtml(hr){
+  const t = carriedTest(), c = carriedRun(), list = carryChoices();
+  let h = "";
+  if(t >= 0) h += sessHtml(PROGRAM[t], t, hr, true);
+  if(c >= 0) h += sessHtml(PROGRAM[c], c, hr, true);
+  if(!list.length) return h;
+  const one = list.length === 1, w = list[0].s.w;
+  return h + `<div class="carry noprint" id="carryBox"><b>${one ? "1 run" : list.length + " runs"} left from Week ${w}</b>
+    <p>${one ? `Do it by Sunday and Week ${w} is complete.` : "Pick one to bring into this week. Leave the rest."}${PHASES[w+1] === "Deload" ? " It\u2019s your easier week, so skipping is fine too." : ""}</p>
+    ${list.map(x => `<div class="crow"><span><small>${esc(runLabel(x.s))} \u00b7 ${esc(x.s.title)}</small><b>${esc(x.s.work)}</b></span><button type="button" class="btn" data-carry="${x.id}" aria-label="Do ${esc(runLabel(x.s))} this week">Do it this week</button></div>`).join("")}
+    <button type="button" class="btn ghost" data-skiprun="1">${one ? "Skip it" : "Skip them all"}</button></div>`;
+}
+// What stays behind in the run's own week while it's showing in this one.
+function movedHtml(s, i){
+  return `<div class="moved noprint"><span>${esc(runLabel(s))} \u00b7 ${esc(s.title)}<small>${state.ticks["s"+i] ? "Done " + esc(dayWord(runDate("s"+i)).replace(/^[TY](?=oday|ester)/, c => c.toLowerCase())) : "Moved to this week"}</small></span><button type="button" class="more" data-week="wk${carryWeek()}">Show</button></div>`;
+}
+$("program").addEventListener("click", e=>{
+  const pw = carryWeek(), c = e.target.closest("[data-carry]"), k = e.target.closest("[data-skiprun]"), u = e.target.closest("[data-uncarry]");
+  if(!c && !k && !u) return;
+  const was = {skip: {...state.skip}, carry: {...state.carry}};
+  let msg = "";
+  if(c){ state.carry[pw] = c.dataset.carry; msg = `${tickName(c.dataset.carry)} added to this week`; }
+  if(k){ const l = carryChoices(); l.forEach(x => { state.skip[x.id] = true; }); msg = l.length === 1 ? `${tickName(l[0].id)} skipped` : `${l.length} runs skipped`; }
+  if(u){ delete state.carry[pw]; state.skip[u.dataset.uncarry] = true; msg = `${tickName(u.dataset.uncarry)} skipped`; }
+  const done = ()=>{ save(state); render(); updateStrip(); queueSync(); };
+  done(); toast(msg, ()=>{ state.skip = was.skip; state.carry = was.carry; done(); });
+});
+
 /* ============================ REAL TIME: where the athlete should be ============================ */
-function planWeekNow(){ if(!hasPlan()) return null; return Math.floor((mondayOf(new Date()) - parseISO(state.custom.start)) / WEEK_MS) + 1; }
+function planWeekNow(){ if(!hasPlan()) return null; return Math.round((mondayOf(new Date()) - mondayOf(parseISO(state.custom.start))) / WEEK_MS) + 1; }
 function phaseCue(w){
   const ph = PHASES[w] || "", next = PHASES[w+1] || "";
   if(w === PROG.weeks) return "Race week: keep it light and fresh. No extras.";
@@ -1173,7 +1313,7 @@ function renderPlanNow(){
   if(pw == null){ box.hidden = true; $("milestone").hidden = true; return; }
   box.hidden = false;
   const f = fnd(), fk = fndWeekNow();
-  let head = "", status = "", cue = "";
+  let head = "", status = "", cue = "", onCard = false;   // onCard: the week already shows it, so don't say it twice
   if(f && fk >= 1 && fk <= f.weeks){
     const sched = fndSchedule()[fk-1];
     head = `Foundation week F${fk} of ${f.weeks}`;
@@ -1189,23 +1329,28 @@ function renderPlanNow(){
   } else {
     head = `Week ${pw} of ${PROG.weeks} · ${PHASES[pw] || ""}`;
     cue = phaseCue(pw);
-    let behind = 0, retestDue = false, ahead = 0;
+    let behind = 0, open = 0, ahead = 0;
     PROGRAM.forEach((s,i) => {
       const t = state.ticks["s"+i];
-      if(s.w < pw && !t){ behind++; if(s.test) retestDue = true; }
+      if(s.w < pw && !t && !s.test){ behind++; if(!state.skip["s"+i] && s.w < pw-1) open++; }
       if(s.w > pw && t) ahead++;
     });
-    status = retestDue ? "Your test is still to do. Do it before this week’s Speed run so your paces are right."
-           : behind >= 3 ? `You’re about a week behind (${behind} runs not ticked). Don’t cram: start this week’s runs. Missed more than a week? Check in with your coach.`
-           : behind ? `${behind} run${behind===1?"":"s"} from earlier weeks not ticked. Skip ${behind===1?"it":"them"} and carry on with this week.`
-           : ahead ? "You’re ahead of the calendar. That’s fine, but don’t skip the easier weeks." : "On track.";
+    const ct = carriedTest(), testDue = ct >= 0 && !state.ticks["s"+ct], cr = carriedRun(), offer = carryChoices().length;
+    status = testDue ? "Your test is still to do. Do it before this week\u2019s Speed run so your paces are right."
+           : pw === PROG.weeks && behind ? "Leave any missed runs behind now. Stay fresh for the last week."
+           : behind >= 3 ? `You\u2019re about a week behind (${behind} runs not ticked). Don\u2019t cram: start this week\u2019s runs and bring over one at most. Missed more than a week? Check in with your coach.`
+           : cr >= 0 && !state.ticks["s"+cr] ? `${runLabel(PROGRAM[cr])} carried over into this week.`
+           : offer ? `${offer} run${offer===1?"":"s"} left from last week. One can be done this week.`
+           : open ? `${open} run${open===1?"":"s"} from earlier weeks not ticked. Leave ${open===1?"it":"them"} and carry on with this week.`
+           : ahead ? "You\u2019re ahead of the calendar. That\u2019s fine, but don\u2019t skip the easier weeks." : "On track.";
+    onCard = testDue || (behind < 3 && pw < PROG.weeks && (offer > 0 || (cr >= 0 && !state.ticks["s"+cr])));
   }
   lastPlanNow = {head, status};
   $("milestone").hidden = false;
   $("milestone").innerHTML = `<small>Next milestone</small>${esc(nextMilestone(pw))}`;
   const cw = calendarWeek(), here = !cw || viewWeek === cw;
   box.innerHTML = here
-    ? `${cw ? "" : `<p class="pn-cue"><b>${esc(head)}.</b> ${esc(cue)}</p>`}${cw && cue ? `<p class="pn-cue">${esc(cue)}</p>` : ""}${status && !/On track/.test(status) ? `<p class="pn-status">${esc(status)}</p>` : ""}`
+    ? `${cw ? "" : `<p class="pn-cue"><b>${esc(head)}.</b> ${esc(cue)}</p>`}${cw && cue ? `<p class="pn-cue">${esc(cue)}</p>` : ""}${status && !onCard && !/On track/.test(status) ? `<p class="pn-status">${esc(status)}</p>` : ""}`
     : `<button type="button" class="btn ghost" data-week="${cw}">Back to this week</button>`;
 }
 
@@ -1295,16 +1440,25 @@ $("program").addEventListener("change", async e=>{
   }
   if(e.target.id[0] === "f"){ (state.ftick || (state.ftick = {}))[e.target.id] = e.target.checked; }
   else state.ticks[e.target.id] = e.target.checked;
+  const id = e.target.id, on = e.target.checked, wasDay = dayMap(id)[id];
+  markDay(id, on);
   save(state);
-  const id = e.target.id, on = e.target.checked;
   openDone.delete(id);
   renderRow(id); queueSync();
-  if(on) toast(`${tickName(id)} done`, ()=>{
+  if(on) toast(`${tickName(id)} done ${dayWord(runDate(id)).replace(/^[TY](?=oday|ester)/, c => c.toLowerCase())}`, ()=>{
     if(id[0] === "f") state.ftick[id] = false; else state.ticks[id] = false;
+    markDay(id, false); if(wasDay) dayMap(id)[id] = wasDay;
     save(state); renderRow(id); queueSync();
-  });
+  }, 8000, id);
   else hideToast();
 });
+// Ticked: keep a day already logged with the distance or time, otherwise today. Unticked: forget the day.
+function markDay(id, on){
+  if(!on){ delete dayMap(id)[id]; return; }
+  dayMap(id)[id] = runDate(id) || today();
+  const pw = carryWeek();
+  if(id[0] === "s"){ delete state.skip[id]; if(pw && +id.slice(1) === carriedTestId(pw)) state.carry["t"+pw] = id; }
+}
 function tickName(id){
   if(id[0] === "f") return "Run F" + id.slice(1).replace("_", ".");
   if(id[0] === "b") return `Week ${id.slice(1)} bonus`;
@@ -1322,7 +1476,7 @@ $("coachPick").addEventListener("change", e=>{
 });
 /* Clears every tick, log, check and added run for this plan (Foundation included). Plan, details and
    test results stay. A backup is offered first, and Undo puts everything back. */
-const CLEARS = ["ticks","km","ftick","flog","fchk","extra"];
+const CLEARS = ["ticks","km","on","skip","carry","fon","ftick","flog","fchk","extra"];
 const count = o => Object.values(o || {}).filter(Boolean).length;
 $("reset").addEventListener("click", ()=>{
   const ask = $("clearAsk"), open = ask.hidden;
@@ -1337,7 +1491,7 @@ $("clearBk").addEventListener("click", async ()=>{ await saveBackup(); if($("bkM
 $("clearGo").addEventListener("click", ()=>{
   const was = {}; CLEARS.forEach(k => { was[k] = state[k]; });
   const key = state.prog;
-  state.ticks = {}; state.km = {}; state.ftick = {}; state.flog = {}; state.fchk = {ver:"", res:{}}; state.extra = {};
+  unpark({}); state.fon = {}; state.ftick = {}; state.flog = {}; state.fchk = {ver:"", res:{}}; state.extra = {};
   openDone.clear(); save(state); render(); updateStrip(); renderBackup(); queueSync(); setTab("week");
   toast("Progress cleared", ()=>{
     if(state.prog !== key) return;
@@ -1351,8 +1505,8 @@ $("program").addEventListener("change", e=>{
   if(!id) return;
   const v = parseFloat(e.target.value);
   if(Number.isFinite(v) && v > 0){
-    state.km[id] = {km: Math.round(v*100)/100, on: toISO(new Date())};
-    state.ticks[id] = true;
+    state.km[id] = {km: Math.round(v*100)/100, on: runDate(id) || today()};
+    state.ticks[id] = true; markDay(id, true);
     openDone.add(id);   // keep it open so Share is right there after logging
   } else {
     delete state.km[id];
@@ -1366,7 +1520,7 @@ $("program").addEventListener("change", e=>{
   if(d.fmin || d.fns){
     const id = d.fmin || d.fns, l = (state.flog || (state.flog = {}))[id] || (state.flog[id] = {});
     const v = parseInt(t.value, 10);
-    if(d.fmin){ if(v > 0){ l.min = v; l.on = toISO(new Date()); (state.ftick || (state.ftick = {}))[id] = true; openDone.add(id); } else delete l.min; }
+    if(d.fmin){ if(v > 0){ l.min = v; l.on = runDate(id) || today(); (state.ftick || (state.ftick = {}))[id] = true; markDay(id, true); openDone.add(id); } else delete l.min; }
     else { if(v >= 0 && t.value !== "") l.ns = v; else delete l.ns; }
     save(state); render(); updateStrip(); queueSync(); return;
   }
@@ -1374,7 +1528,7 @@ $("program").addEventListener("change", e=>{
     const k = +d.fchk, v = parseInt(t.value, 10), c = state.fchk || (state.fchk = {ver:"", res:{}});
     if(!c.res) c.res = {};
     const ver = c.ver || (fnd() && fnd().track === "m" ? "best" : "steady");
-    if(v > 0){ c.res[k] = {m:v, ver}; (state.ftick || (state.ftick = {}))[fid(k,1)] = true; openDone.add(fid(k,1)); } else delete c.res[k];
+    if(v > 0){ c.res[k] = {m:v, ver}; (state.ftick || (state.ftick = {}))[fid(k,1)] = true; markDay(fid(k,1), true); openDone.add(fid(k,1)); } else delete c.res[k];
     save(state); render(); updateStrip(); queueSync(); return;
   }
   if(/^fchkver/.test(t.name)){ const c = state.fchk || (state.fchk = {ver:"", res:{}}); c.ver = t.value; save(state); render(); }
@@ -1450,12 +1604,15 @@ function progressTotals(){
 }
 /* "Next run" shortcut: first unticked session in plan order (the Run 3 distance runs count too). */
 function nextRunIndex(){
-  let i = PROGRAM.findIndex((s,k)=> !state.ticks["s"+k]);
-  // Real time: if older weeks still have unticked runs, point at this week instead (don't cram).
+  const i = PROGRAM.findIndex((s,k)=> !state.ticks["s"+k]);
+  // Real time: a carried test first, then a carried run, then this week on. Older gaps are left (don't cram).
   const pw = planWeekNow();
-  if(i >= 0 && pw && pw > 1 && PROGRAM[i].w < pw && !PROGRAM[i].test){
+  if(i >= 0 && pw && pw >= 1){
+    const t = carriedTest(), c = carriedRun();
+    if(t >= 0 && !state.ticks["s"+t]) return t;
+    if(c >= 0 && !state.ticks["s"+c]) return c;
     const j = PROGRAM.findIndex((s,k)=> s.w >= pw && !state.ticks["s"+k]);
-    if(j >= 0) i = j;
+    if(j >= 0) return j;
   }
   return i;
 }
@@ -1480,7 +1637,7 @@ function updateNext(){
   b.dataset.target = "s" + i;
   const s = PROGRAM[i];
   const where = s.w===0 ? "Before you start" : `Week ${s.w}`;
-  b.hidden = viewWeek === "wk" + s.w;   // already on screen
+  b.hidden = viewWeek === "wk" + (carriedHere(i) ? carryWeek() : s.w);   // already on screen
   b.dataset.i = i;
   b.innerHTML = `<small>Next run \u00b7 ${esc(where)}</small>\u25b6 ${esc(s.w===0 ? s.title : runLabel(s) + " \u00b7 " + s.title)}`;
 }
@@ -1673,7 +1830,19 @@ const lowEnd = t => String(t).replace(/(\d+)\u2013\d+/g, "$1");
 function restText(t){   // "1 min" -> "60 sec", "2 min easy jog" -> "2 min easy jog"
   return lowEnd(t).replace(/^1 min$/, "60 sec");
 }
+let shOne = false;   // test workouts only: include the optional 1-min test in the copied steps
+// Every copied workout starts with an open warm-up and ends with an open cool-down (until lap), unless the
+// session sets open: false. The planned minutes stay as the guide, 5 min where the plan doesn't list one.
 function workoutSteps(s, sp, hr){
+  const steps = planSteps(s, sp, hr); if(s.open === false) return steps;
+  const lap = (what, min) => `${what} until I press lap (guide: ${min} min)`, easy = s.zone === "hr" ? "walk or jog easy" : "run easy";
+  const re = /^(Warm up|Cool down): (.+?) (\d+) min( easy)?$/;
+  const out = steps.map(x => { const m = re.exec(x.t); return m ? {t: lap(`${m[1]}: ${m[2]}${m[4] || ""}`, m[3])} : x; });
+  if(!/^Warm up/.test(out[0].t)) out.unshift({t: lap(`Warm up: ${easy}`, 5)});
+  if(!/^Cool down/.test(out[out.length-1].t)) out.push({t: lap(`Cool down: ${easy}`, 5)});
+  return out;
+}
+function planSteps(s, sp, hr){
   const steps = [], add = (t, sub) => steps.push({t, sub});
   const p = s.zone && sp && s.zone !== "hr" ? pace(sp[s.zone]) : null;
   const at = p ? ` at ${p.main} per km (range ${p.fast} to ${p.slow})` : "";
@@ -1687,7 +1856,9 @@ function workoutSteps(s, sp, hr){
   const metres = (n, u) => u === "km" ? `${n} km` : `${n} m`;
   let m;
   if(s.test){
-    add("Warm up: run 10 min easy"); add("Run 6 min as far as you can. This is a maximum effort test"); add("Cool down: walk or jog 5 min easy");
+    add("Warm up: run 10 min easy");
+    if(shOne){ add("Run 1 min as far as you can. This is a maximum effort test"); add(open("Walk or jog easy", "at least 15 min")); }
+    add("Run 6 min as far as you can. This is a maximum effort test"); add("Cool down: walk or jog 5 min easy");
     return steps;
   }
   if(s.check){
@@ -1743,7 +1914,7 @@ function workoutCheck(steps){
     x.sub.forEach(y => { m += n * metres(y); });
   });
   const laps = steps.reduce((a, x) => a + [x.t, ...(x.sub || [])].filter(y => /until I press lap/.test(y)).length, 0);
-  return [`${steps.length} numbered step${steps.length === 1 ? "" : "s"}`, ...reps, laps ? `${laps} recovery step${laps === 1 ? "" : "s"} that end${laps === 1 ? "s" : ""} on a lap press` : "", m ? `the runs measured by distance add up to ${+(m/1000).toFixed(2)} km` : ""].filter(Boolean).join("; ");
+  return [`${steps.length} numbered step${steps.length === 1 ? "" : "s"}`, ...reps, laps ? `${laps} open step${laps === 1 ? "" : "s"} that end${laps === 1 ? "s" : ""} on a lap press` : "", m ? `the runs measured by distance add up to ${+(m/1000).toFixed(2)} km` : ""].filter(Boolean).join("; ");
 }
 function workoutText(sid){
   const o = sessionFor(sid); if(!o) return "";
@@ -1755,7 +1926,7 @@ function workoutText(sid){
     "Copy the steps exactly, in this order. Don't add, remove, merge or reorder any.",
     has(/Warm up|Cool down/) ? "Use only the warm up and cool down listed." : "Don't add a warm up or cool down.",
     has(/Repeat/) ? "Build each \"Repeat\" as one repeat block holding every line under it, the rest or walk included." : "",
-    has(/until I press lap/) ? "Every step that says \"until I press lap\" is an open recovery step. It must end only when I press the lap button, so I control when the next rep starts. Never give it a timer, distance, pace or heart rate target. Put the guide in that step's notes." : "",
+    has(/until I press lap/) ? "Every step that says \"until I press lap\" is an open step, the warm up and cool down included. It must end only when I press the lap button, so I control when the next step starts. Never give it a timer, distance, pace or heart rate target. Put the guide in that step's notes." : "",
     has(/Walk \d+ min/) ? "Walk steps with a time are timed, with no pace target." : "",
     has(/per km/) ? "Paces are minutes per kilometre. Don't convert them to miles, speed or heart rate. If there's a range, use it as the target." : "",
     has(/heart rate \d/) ? "Heart rate is the target in beats per minute. Don't swap it for a pace." : "",
@@ -1889,6 +2060,8 @@ function drawCurrent(){
 }
 
 let shSid = "";
+function paintShText(){ $("shSteps").textContent = workoutText(shSid).split("\n\n")[1].replace("STEPS\n", ""); }
+$("shOne").addEventListener("change", e => { shOne = e.target.checked; paintShText(); $("shMsg").textContent = ""; });
 // Two panes: the workout as text (copy) and the picture. A run you haven't logged opens on text.
 function sharePane(p){
   $("shText").hidden = p !== "text"; $("shPic").hidden = p !== "pic"; $("shMsg").textContent = "";
@@ -1902,7 +2075,8 @@ async function openShare(sid){
   shIndex = pic ? +sid.slice(1) : 0;
   $("shTitle").textContent = o.name;
   $("shPanes").hidden = !pic;
-  $("shSteps").textContent = workoutText(sid).split("\n\n")[1].replace("STEPS\n", "");
+  const one = sessionFor(sid); shOne = false; $("shOne").checked = false; $("shOneRow").hidden = !(one && one.s.test);
+  paintShText();
   $("shCopy").textContent = "Copy workout";
   shMode = "session"; $("shView").textContent = "My progress";
   sharePane(pic ? "pic" : "text");
@@ -2118,6 +2292,16 @@ $("pdf").addEventListener("click", async ()=>{
    last change, so a burst of edits becomes one save.
 */
 let syncTimer = null;
+/* state.rows remembers which runs the sheet has, per plan, so unticking or clearing one can blank its row.
+   First time on this version: assume everything ticked so far was sent. */
+const hasRow = (p, id) => !!((p.ticks || {})[id] || (p.km || {})[id]);
+if(!state.rows){
+  state.rows = {};
+  if(state.unlocked && state.share !== false) Object.entries({...state.store, [state.prog]: park()}).forEach(([k, p]) => {
+    state.rows[k] = Object.fromEntries(Object.keys({...(p.ticks || {}), ...(p.km || {})}).filter(id => id[0] === "s" && hasRow(p, id)).map(id => [id, 1]));
+  });
+  save(state);
+}
 // One row per athlete for the coach: where they are, how it's going, and the newer inputs.
 function athleteSummary(){
   if(!lastPlanNow.head) renderPlanNow();
@@ -2127,6 +2311,7 @@ function athleteSummary(){
   let xmin = 0;
   Object.values(state.extra || {}).forEach(xs => xs.forEach(x => { if(x.on >= cut){ xmin += Number(x.min)||0; if(x.feel === "hard") hard++; } if(x.on > last) last = x.on; }));
   Object.values(state.km || {}).forEach(e => { if(e.on && e.on > last) last = e.on; });
+  [state.on, state.fon].forEach(m => Object.values(m || {}).forEach(d => { if(d > last) last = d; }));
   const ff = state.test1 ? fatigue(parseFloat(state.test1), latest6()) : null;
   const chk = state.fchk && state.fchk.res ? Object.entries(state.fchk.res).sort((a,b) => b[0]-a[0])[0] : null;
   const goal = raceGoal();
@@ -2147,15 +2332,20 @@ function queueSync(){
 }
 async function syncProgress(){
   if(!state.unlocked || state.share === false || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) return;
-  const entries = [], summary = athleteSummary();
+  const entries = [], summary = athleteSummary(), key = PROG.key, rows = state.rows[key] || (state.rows[key] = {});
   PROGRAM.forEach((s,i)=>{
     const id = "s"+i, done = !!state.ticks[id], e = state.km[id];
-    if(!done && !e) return;
-    entries.push({id, prog:PROG.key, week:s.w, run:s.run, session:s.work, km:e?e.km:"", on:e?e.on:"", done});
+    if(!done && !e && !rows[id]) return;   // never sent, nothing to blank
+    entries.push({id, prog:key, week:s.w, run:s.run, session:s.work, km:e?e.km:"", on:done || e ? runDate(id) : "", done});
   });
+  entries.forEach(x => { if(x.done || x.km !== "") rows[x.id] = 1; });   // before sending: a lost reply mustn't hide a row
+  save(state);
   try{
-    await fetch(SHEET_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body: JSON.stringify({kind:"progress", prog:PROG.key, name:state.name, email:state.email, coach:state.coach, entries, summary})});
+    const res = await fetch(SHEET_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body: JSON.stringify({kind:"progress", prog:key, name:state.name, email:state.email, coach:state.coach, entries, summary})});
+    if((await res.json()).status !== "saved") return;
+    entries.forEach(x => { if(!x.done && x.km === "" && !(key === state.prog && hasRow(state, x.id))) delete rows[x.id]; });
+    save(state);
   }catch(e){ /* offline: the next change tries again */ }
 }
 
@@ -2478,6 +2668,9 @@ async function restoreBackup(file){
   const st = data.state, when = data.saved ? fmtDay(new Date(data.saved)) : "an unknown date";
   const n = Object.values(st.ticks || {}).filter(Boolean).length;
   if(!(await askConfirm(`Restore the backup from ${when}${st.name ? " (" + st.name + ")" : ""}?\n${n} ticked session${n === 1 ? "" : "s"}. This replaces everything saved on this device.`, "Restore", "Cancel"))) return;
+  // Rows sent since this backup was made still need blanking if the backup doesn't have them.
+  if(st.email === state.email){ const rs = st.rows || (st.rows = {}); [st.store || {}, {[st.prog]: st}].forEach(o => Object.entries(o).forEach(([k, p]) => { rs[k] = rs[k] || {}; Object.keys(p.ticks || {}).forEach(id => { if(id[0] === "s" && p.ticks[id]) rs[k][id] = 1; }); }));
+    Object.entries(state.rows || {}).forEach(([k, v]) => { rs[k] = {...(rs[k] || {}), ...v}; }); }
   try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){ m.textContent = "Couldn\u2019t restore on this device."; return; }
   location.reload();
 }
@@ -2516,7 +2709,7 @@ $("moreSheet").addEventListener("click", e=>{ if(e.target === $("moreSheet")) cl
 $("mShare").addEventListener("click", ()=>{ closeMore(); $("shProg").click(); });
 $("toastUndo").addEventListener("click", ()=>{ const f = toastUndo; hideToast(); if(f) f(); });
 // Keyboard: Escape closes, Tab stays inside whichever dialog is open, focus goes back afterwards.
-const DIALOGS = ["cfModal","arModal","shModal","moreSheet"];
+const DIALOGS = ["cfModal","dayModal","arModal","shModal","moreSheet"];
 const openDialog = () => DIALOGS.map($).find(d => !d.hidden);
 let backTo = null;
 document.addEventListener("focusin", e=>{ if(!e.target.closest(".shmodal,.sheetwrap")) backTo = e.target; });
@@ -2527,7 +2720,7 @@ DIALOGS.forEach(id => new MutationObserver(()=>{
 }).observe($(id), {attributes:true, attributeFilter:["hidden"]}));
 document.addEventListener("keydown", e=>{
   const d = openDialog(); if(!d) return;
-  if(e.key === "Escape"){ if(d.id === "moreSheet") closeMore(); if(d.id === "shModal") d.hidden = true; return; }
+  if(e.key === "Escape"){ if(d.id === "moreSheet") closeMore(); if(d.id === "shModal" || d.id === "dayModal") d.hidden = true; return; }
   if(e.key !== "Tab") return;
   const f = [...d.querySelectorAll("button,input,select,a[href],summary")].filter(x => !x.disabled && x.offsetParent);
   if(!f.length) return;

@@ -639,6 +639,28 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
   .sess .pace b{font-size:12pt}
   .pill,.lane::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* day done + carried-over runs */
+.minikm small{display:block;font-family:inherit;font-weight:600;font-size:.88rem;line-height:1.1;color:var(--muted);text-align:right}
+.minikm{text-align:right;line-height:1.1}
+.sess.min .daybtn{display:none}
+.sess:not(.min) .mini{justify-self:stretch;justify-content:space-between}
+.ctag{display:inline-block;color:var(--gold-ink);font-weight:600}
+.ctag::before{content:"\00b7 "}
+.cnote{grid-column:1/-1;margin:6px 0 0;font-size:.95rem;color:var(--ink)}
+.clink{border:0;background:transparent;padding:10px 2px;margin:-10px 0;color:var(--gold-ink);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.carry{background:var(--tint);border-radius:14px;padding:14px;margin:0 0 10px}
+.carry p{margin:2px 0 10px;font-size:.95rem}
+.crow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.crow>span{min-width:0;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.2rem;font-weight:700;line-height:1.15}
+.crow small{display:block;font-family:Barlow,Arial,sans-serif;font-size:.85rem;font-weight:400;color:var(--muted)}
+.crow .btn{flex:none;padding:10px 14px;font-size:1rem;min-height:46px}
+.carry>.btn{width:100%;min-height:46px}
+.moved{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:14px;padding:8px 14px;margin:0 0 10px;color:var(--muted)}
+.moved small{display:block;font-size:.85rem}
+.dayq{display:flex;gap:8px;margin:10px 0}
+.dayq .btn{flex:1}
+.toast{flex-wrap:wrap}
+#toastMsg{flex:1 1 auto}
 </style>
 </head>
 <body>
@@ -710,7 +732,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
       <label class="rw" id="retest2Wrap" hidden><span id="retest2Lbl">Week 11 retest</span><input id="retest2" type="number" inputmode="numeric" min="600" max="2600" placeholder="After Week 11"><span class="u">m</span><span class="err" id="retest2Err"></span></label>
       <label class="rw"><span>1-min test</span><input id="test1" type="number" inputmode="numeric" min="150" max="600" placeholder="Optional"><span class="u">m</span><span class="err" id="test1Err"></span></label>
     </div>
-    <p class="gf">1-min test: run as far as you can in 1 minute, on a different day from your 6-min test but in the same week. With both, the app shows whether to put speed or endurance first.</p>
+    <p class="gf">1-min test: optional, and a separate effort from your 6-min test. Run as far as you can in 1 minute, then go easy for at least 15 minutes before the 6-min test, or do it on another day that week. With both, the app shows whether to put speed or endurance first.</p>
   </div>
 
   <div id="sendBox">
@@ -871,6 +893,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
       <div class="shhead"><h3 id="shTitle">Share this workout</h3><button class="plain" id="shClose" type="button">Done</button></div>
       <div class="seg two" id="shPanes" role="radiogroup" aria-label="What to share"><label><input type="radio" name="shpane" value="pic"><span>Picture</span></label><label><input type="radio" name="shpane" value="text"><span>Workout</span></label><i class="th"></i></div>
       <div id="shText">
+        <div class="rows inset" id="shOneRow" hidden><label class="rw swrow"><span>Include the 1-min test</span><input class="sw" id="shOne" type="checkbox" role="switch"></label></div>
         <pre class="shsteps" id="shSteps"></pre>
         <button class="btn" id="shCopy" type="button">Copy workout</button>
       </div>
@@ -909,6 +932,16 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     </div>
   </div>
 
+  <div class="shmodal" id="dayModal" hidden role="dialog" aria-modal="true" aria-labelledby="dayTitle">
+    <div class="shcard">
+      <h3 id="dayTitle">When did you do it?</h3>
+      <div class="pair dayq"><button class="btn ghost" id="dayToday" type="button">Today</button><button class="btn ghost" id="dayYest" type="button">Yesterday</button></div>
+      <div class="rows inset"><label class="rw"><span>Another day</span><input id="dayPick" type="date"></label></div>
+      <p class="cbmsg bad" id="dayMsg" role="status"></p>
+      <div class="shrow"><button class="btn" id="daySave" type="button">Save day</button><button class="btn ghost" id="dayCancel" type="button">Cancel</button></div>
+    </div>
+  </div>
+
   <div class="shmodal" id="cfModal" hidden role="alertdialog" aria-modal="true" aria-labelledby="cfMsg">
     <div class="shcard">
       <p class="cfmsg" id="cfMsg"></p>
@@ -925,7 +958,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     <p>Paces use the Running Fatigue Factor method by aerobiccapacity.com. Zone 2 uses the Maffetone (MAF) method.</p>
   </footer>
 
-  <div class="toast noprint" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastUndo" hidden>Undo</button></div>
+  <div class="toast noprint" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastDay" hidden>Change day</button><button type="button" id="toastUndo" hidden>Undo</button></div>
 
   <div class="sheetwrap noprint" id="moreSheet" hidden>
     <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="moreT">
