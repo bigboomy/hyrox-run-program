@@ -769,6 +769,7 @@ function setTab(tab, focus){
   if(tab === "week") centreWeek();
   if(tab === "backup") renderBackup();
   if(tab === "news") renderNews();
+  if(tab === "prog") updateMine();
   paintTabs();
   if(!focus) return;
   if(focus === "plan"){ customOpen = true; renderProgPick(); }
@@ -779,6 +780,11 @@ function setTab(tab, focus){
 /* ============================ WHAT'S NEW ============================
    Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
 const NEWS = [
+  {id:5, when:"29 December 2026", title:"Records, badges and your scores", items:[
+    ["Your scores", "Progress now opens with six scores, such as this week, your streak and your 6-minute test. Tap one to see how it\u2019s worked out.", ["prog", "Open Progress"]],
+    ["Personal records", "Your best tests, longest run and longest streak fill in by themselves. Add your fastest 1, 5 and 10 km, and your HYROX finishes."],
+    ["Badges and completed plans", "Runs you\u2019ve already ticked count. Finish at least 80% of a plan and it\u2019s saved in Completed plans for good."]
+  ]},
   {id:4, when:"29 December 2026", title:"Missed a run last week?", items:[
     ["Bring one run over", "A run left from last week now shows at the top of this week. Do it by Sunday and it counts, or skip it. You can bring one a week. A missed test always comes with you."],
     ["The day you did it", "Ticking a run saves today\u2019s date. Ran it yesterday and forgot to tick? Tap Change day, or open the run\u2019s Details."],
@@ -1402,7 +1408,11 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); if(k !== "name" && k !== "email") render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); if(k === "test1") queueSync(); });
 });
-["test","retest","retest2"].forEach(k=> $(k).addEventListener("change", ()=>{
+["test","retest","retest2"].forEach(k=> $(k).addEventListener("change", async ()=>{
+  const v = parseFloat(state[k]), all = ["test","retest","retest2"], prev = all.slice(0, all.indexOf(k)).reverse().map(x => parseFloat(state[x])).concat(lastOf(state.hist || {})).find(valid);
+  if(valid(v) && prev && Math.abs(v/prev - 1) > .25 && !(await askConfirm(`Is ${v} m right?\nIt\u2019s ${Math.round(Math.abs(v/prev - 1)*100)}% ${v > prev ? "further" : "less"} than your last test (${prev} m).`, "Yes, that\u2019s right", "Fix it"))){
+    state[k] = ""; $(k).value = ""; save(state); render(); updateStrip(); $(k).focus(); return;
+  }
   const i = PROGRAM.findIndex(s => s.test && s.w < PROG.weeks && testField(s) === k), id = "s"+i;
   if(i < 0 || state.ticks[id] || !valid(parseFloat(state[k]))) return;
   state.ticks[id] = true; markDay(id, true); save(state); render(); updateStrip(); queueSync();
@@ -1513,7 +1523,7 @@ $("reset").addEventListener("click", ()=>{
   const ask = $("clearAsk"), open = ask.hidden;
   const n = count(state.ticks) + count(state.ftick), x = Object.values(state.extra || {}).reduce((a,v) => a + v.length, 0);
   const any = n || x || Object.keys(state.km || {}).length || Object.keys(state.flog || {}).length || Object.keys((state.fchk && state.fchk.res) || {}).length;
-  $("clearMsg").textContent = any ? `This removes ${n} tick${n===1?"":"s"}, every logged run and ${x} added run${x===1?"":"s"}. Your plan, details and test results stay. Save a backup first so you can get it back.` : "Nothing to clear yet.";
+  $("clearMsg").textContent = any ? `This removes ${n} tick${n===1?"":"s"}, every logged run and ${x} added run${x===1?"":"s"}. Your plan, details, test results, records and badges stay. Save a backup first so you can get it back.` : "Nothing to clear yet.";
   $("clearBk").hidden = $("clearGo").hidden = !any;
   ask.hidden = !open; $("reset").setAttribute("aria-expanded", open);
   if(open) ask.scrollIntoView({block:"nearest"});
@@ -1521,12 +1531,13 @@ $("reset").addEventListener("click", ()=>{
 $("clearBk").addEventListener("click", async ()=>{ await saveBackup(); if($("bkMsg").textContent) toast($("bkMsg").textContent); });
 $("clearGo").addEventListener("click", ()=>{
   const was = {}; CLEARS.forEach(k => { was[k] = state[k]; });
+  const hid = "c" + Date.now(); keepStats(hid);
   const key = state.prog;
   unpark({}); state.fon = {}; state.ftick = {}; state.flog = {}; state.fchk = {ver:"", res:{}}; state.extra = {};
   openDone.clear(); save(state); render(); updateStrip(); renderBackup(); queueSync(); setTab("week");
   toast("Progress cleared", ()=>{
     if(state.prog !== key) return;
-    Object.assign(state, was); save(state); render(); updateStrip(); renderBackup(); queueSync();
+    Object.assign(state, was); delete state.hist[hid]; save(state); render(); updateStrip(); renderBackup(); queueSync();
   }, 12000);
 });
 
@@ -1706,7 +1717,211 @@ function updateStrip(){
   $("wkRuns").innerHTML = p.list.length
     ? p.list.map(r => `<div class="wkrun"><span><span class="wkw">${r.s.w===0?"Before you start":"Week "+r.s.w} \u00b7 ${esc(r.s.run === "Extra" ? "Extra" : runLabel(r.s))} \u00b7 ${esc(r.s.title)}</span>${esc(r.s.work)}</span><span class="wkkm">${km2(r.km)} km</span>${r.i == null ? "" : `<button type="button" data-share="${r.i}" aria-label="Share this run">${SHARE_ICON}</button>`}</div>`).join("")
     : `<p class="wkempty">${weekOffset===0 ? "No distances logged yet this week." : "No distances logged that week."}</p>`;
+  updateMine();
 }
+
+/* ============================ MY SCORES, RECORDS, BADGES, COMPLETED PLANS ============================
+   Everything here is worked out from ticks, days and tests, so undoing a tick undoes what it earned.
+   state.hist keeps a short summary of each earlier plan (added when a plan is replaced or cleared), so records, badges
+   and completed plans stay when an athlete starts fresh. state.pb holds the times they type in themselves. */
+const DATES_FROM = "2026-12-28";   // ticks before this week have no day, so weeks before it can't be scored by day
+const DONE_AT = 0.8;               // share of a plan's runs that makes it a completed plan
+const DIVS = ["Open","Pro","Doubles","Doubles Pro","Mixed Doubles","Relay"];
+const testKey = (P, s) => s.w === 0 ? "test" : s.w === P.retest ? "retest" : s.w === P.retest2 ? "retest2" : "";
+const livePlan = () => ({prog:state.prog, race:hasPlan() ? state.custom.race : "", start:hasPlan() ? state.custom.start : "", live:true,
+  ...park(), ftick:state.ftick, extra:state.extra, flog:state.flog, fchk:state.fchk, test:state.test, retest:state.retest, retest2:state.retest2, test1:state.test1});
+// Each week as full, open (still time to finish it), miss or future. Foundation weeks come first.
+function weekStates(p){
+  const P = ensureProgram(p.prog), out = []; if(!P) return out;
+  const pw = p.live ? planWeekNow() : null, f = p.live ? fnd() : null;
+  if(f){
+    const now = fndWeekNow();
+    fndSchedule().forEach((wk, i) => { const k = i+1; if(k > now + 1) return;
+      const all = fndSessions(wk).every(x => (state.ftick || {})[x.id]);
+      out.push(all ? "full" : k < now ? "miss" : k === now ? "open" : "future"); });
+  }
+  const by = {}; P.sessions.forEach((s, i) => { if(s.w > 0) (by[s.w] = by[s.w] || []).push({s, id:"s"+i}); });
+  for(let w = 1; w <= P.weeks; w++){
+    const end = p.start ? toISO(addDays(mondayOf(parseISO(p.start)), (w+1)*7)) : "";   // the carry-over week has ended
+    const isDone = x => { if(!p.ticks[x.id]) return !!(x.s.test && valid(parseFloat(p[testKey(P, x.s)]))); const d = (p.on || {})[x.id] || ((p.km || {})[x.id] || {}).on; return !d || !end || d < end; };
+    const left = by[w].filter(x => !isDone(x));
+    if(!left.length){ out.push("full"); continue; }
+    if(pw == null){ out.push("miss"); continue; }
+    const runs = left.filter(x => !x.s.test);
+    const carry = w === pw-1 && pw < P.weeks && runs.length <= 1 && !runs.some(x => p.ticks[x.id] || (p.skip || {})[x.id]);
+    out.push(w > pw ? "future" : w === pw || carry ? "open" : "miss");
+  }
+  return out;
+}
+function longestStreak(ws){ let n = 0, b = 0; ws.forEach(x => { if(x === "full") b = Math.max(b, ++n); else if(x === "miss") n = 0; }); return b; }
+function planStats(p){
+  const P = ensureProgram(p.prog); if(!P) return null;
+  const ws = weekStates(p), dayOf = id => (p.on || {})[id] || ((p.km || {})[id] || {}).on || "";
+  const runs = P.sessions.filter((s, i) => p.ticks["s"+i]).length, total = P.sessions.length, fRuns = ticked(p.ftick);
+  const tests = P.sessions.map((s, i) => s.test && testKey(P, s) ? {v:parseFloat(p[testKey(P, s)]), on:dayOf("s"+i)} : null).filter(x => x && valid(x.v));
+  let d6 = null, km = null, ns = 0; const chk = {};
+  tests.forEach(t => { if(!d6 || t.v > d6.v) d6 = t; });
+  const run = (v, on) => { v = Number(v) || 0; if(v > 0 && (!km || v > km.v)) km = {v, on:on || ""}; };
+  Object.entries(p.km || {}).forEach(([id, e]) => run(e.km, dayOf(id)));
+  Object.values(p.extra || {}).forEach(xs => xs.forEach(x => { if(x.t === "run") run(x.km, x.on); }));
+  Object.values(p.flog || {}).forEach(l => { ns = Math.max(ns, Number(l.ns) || 0); });
+  Object.values((p.fchk || {}).res || {}).forEach(c => { if(!(chk[c.ver] >= c.m)) chk[c.ver] = c.m; });
+  const has = f => P.sessions.some((s, i) => f(s) && p.ticks["s"+i]), rp = P.sessions.map((s, i) => s.racePace ? "s"+i : "").filter(Boolean);
+  const fixed = !/^c/.test(p.prog), over = fixed || (p.race && !P.early ? (p.saved || today()) >= p.race : !!p.start && (p.saved || today()) >= toISO(addDays(parseISO(p.start), P.weeks*7)));
+  return {any: runs + fRuns > 0 || tests.length > 0, prog:p.prog, weeks:P.weeks, race:p.race || "", runs, total, first: runs + fRuns > 0,
+    full: ws.filter(x => x === "full").length, streak: longestStreak(ws), half: runs >= total/2, sim: has(s => s.halfSim), rp: rp.length > 0 && rp.every(id => p.ticks[id]),
+    t0: tests.length ? tests[0].v : 0, t1: tests.length ? tests[tests.length-1].v : 0, nTests: tests.length, up: tests.some((t, i) => i && t.v > Math.max(...tests.slice(0, i).map(x => x.v))),
+    d6, d1: parseFloat(p.test1) || 0, km, ns, chk, done: over && runs/total >= DONE_AT};
+}
+function initHist(){
+  if(state.hist) return;
+  state.hist = {};
+  const add = (id, p) => { const s = planStats({ticks:{}, km:{}, ...p}); if(s && s.any && (s.runs || s.first)) state.hist[id] = s; };
+  Object.entries(state.store || {}).forEach(([k, p]) => { if(k !== state.prog) add("store:"+k, {...p, prog:k}); });
+  (state.past || []).forEach((p, i) => { delete state.hist["store:"+p.prog]; add("past"+i, p); });
+}
+function keepStats(id){ initHist(); const s = planStats(livePlan()); if(s && s.any) state.hist[id] = s; return s; }
+// Everything so far: earlier plans, then this one.
+function myTotals(){
+  initHist();
+  const now = planStats(livePlan()), all = Object.values(state.hist).concat(now), any = k => all.some(s => s[k]), max = f => all.reduce((a, s) => Math.max(a, f(s) || 0), 0);
+  const best = k => all.reduce((a, s) => s[k] && (!a || s[k].v > a.v) ? s[k] : a, null);
+  const t0 = (all.find(s => s.t0) || {}).t0 || 0, d6 = best("d6"), before = Math.max(0, ...Object.values(state.hist).map(s => s.d6 ? s.d6.v : 0));
+  return {now, all, t0, d6, km:best("km"), d1:max(s => s.d1), ns:max(s => s.ns), streak:max(s => s.streak), full:all.reduce((a, s) => a + s.full, 0),
+    first:any("first"), half:any("half"), sim:any("sim"), rp:any("rp"), retest:all.some(s => s.nTests > 1) || (before > 0 && now.nTests > 0 && now.t1 !== before && now.t1 !== lastOf(state.hist)),
+    up:any("up") || (before > 0 && !!now.d6 && now.d6.v > before), gain:t0 && d6 ? d6.v/t0 - 1 : 0, half1:now,
+    steady:max(s => s.chk.steady), hard:max(s => s.chk.best), plans:all.filter(s => s.done)};
+}
+const lastOf = h => Object.values(h).reduce((a, s) => s.t1 || a, 0);
+
+/* ---- This week and Consistency go by the day a run was done ---- */
+function plannedIn(off){
+  const f = fnd(), k = f ? fndWeekNow() + off : 0;
+  if(f && k >= 1 && k <= f.weeks) return fndSessions(fndSchedule()[k-1]).map(s => s.id).concat(k === f.weeks ? "s0" : []);
+  const pw = planWeekNow(); if(pw == null) return [];
+  return PROGRAM.map((s, i) => s.w > 0 && s.w === pw + off ? "s"+i : "").filter(Boolean);
+}
+function doneIds(){ return Object.keys(state.ticks).filter(k => k[0] === "s" && state.ticks[k]).concat(Object.keys(state.ftick || {}).filter(k => state.ftick[k])); }
+function myScores(){
+  const ids = doneIds(), mon = mondayOf(new Date()), inWeek = off => ids.filter(id => runInWeek(id, off));
+  const plan = plannedIn(0), wk = new Set(inWeek(0).concat(plan.filter(id => ids.includes(id)))).size;
+  let n = 0, planned = 0, done = 0;
+  for(let off = -4; off < 0; off++){
+    const p = plannedIn(off); if(!p.length || toISO(addDays(mon, off*7)) < DATES_FROM) continue;
+    n++; planned += p.length; done += inWeek(off).length;
+  }
+  const ws = weekStates(livePlan()); let streak = 0;
+  for(let i = ws.length-1; i >= 0; i--){ if(ws[i] === "miss") break; if(ws[i] === "full") streak++; }
+  const t = myTotals(), latest = latest6(), pct = (a, b) => Math.min(100, Math.round(a/b*100));
+  return {week: plan.length ? pct(wk, plan.length) : null, wk: Math.min(wk, plan.length), plan: plan.length, cons: n ? pct(done, planned) : null, n, streak,
+    total: progressTotals().pct, gain: t.t0 && valid(latest) && (t.all.some(s => s.nTests > 1) || latest !== t.t0) ? latest/t.t0 - 1 : null, t0:t.t0, latest: valid(latest) ? latest : null};
+}
+const sgnPct = g => `${g < 0 ? "\u2212" : "+"}${(Math.abs(g)*100).toFixed(1)}%`;
+let openScore = "";
+function scoreTiles(){
+  const s = myScores();
+  return [
+    ["week", "This week", s.week == null ? "\u2013" : s.week + "%", s.week == null ? "No runs planned" : `${s.wk} of ${s.plan} runs`, "Runs you\u2019ve done this week out of the runs planned. A run carried over from last week counts here too, up to 100%."],
+    ["cons", "Consistency", s.cons == null ? "\u2013" : s.cons + "%", s.cons == null ? "After a full week" : s.n === 1 ? "Last week" : `Last ${s.n} weeks`, "Runs done out of runs planned over your last 4 finished weeks. It only counts weeks since 28 December 2026, when the app started saving the day of each run."],
+    ["streak", "Streak", s.streak, s.streak === 1 ? "Full week" : "Full weeks", "Weeks in a row with every planned run done. You have until the end of the next week to finish one leftover run or a missed test."],
+    ["total", "Total progress", s.total + "%", "Of your plan", "Runs done out of every run in this plan. It depends on how close your race is, so compare it with your race day."],
+    ["gain", "Improvement", s.gain == null ? "\u2013" : sgnPct(s.gain), s.gain == null ? "After a retest" : `From ${s.t0} m`, "Your latest 6-minute test compared with your first one."],
+    ["six", "6-min test", s.latest ? `${s.latest}<i>m</i>` : "\u2013", s.latest ? "Latest" : "Add your distance", "The distance from your latest 6-minute test. It sets your paces."]
+  ];
+}
+function raceLine(){
+  if(!hasPlan() || !state.custom.race) return "No race set";
+  const d = parseISO(state.custom.race), days = Math.round((d - parseISO(today()))/DAY), w = Math.round((mondayOf(d) - mondayOf(new Date()))/WEEK_MS);
+  return `Race ${fmtDay(d)}${days < 0 ? "" : days === 0 ? " \u00b7 today" : w === 0 ? " \u00b7 this week" : ` \u00b7 ${w} week${w === 1 ? "" : "s"} to go`}`;
+}
+function scoreCard(){
+  const tiles = scoreTiles(), o = tiles.find(t => t[0] === openScore);
+  return `<div class="me"><div class="mehead"><b>${esc((state.name || "").trim() || "My scores")}</b>${hasPlan() ? `<span>${esc(raceLine())}</span>` : `<button type="button" class="clink" data-tab="setup" data-focus="plan">Set my race day</button>`}</div>
+    <div class="metiles">${tiles.map(([k, l, v, sub]) => `<button type="button" data-score="${k}" aria-expanded="${k === openScore}"><small>${l}</small><b>${v}</b><small>${sub}</small></button>`).join("")}</div>
+    ${o ? `<p class="mehelp" role="status"><b>${o[1]}</b> ${o[4]}</p>` : ""}</div>`;
+}
+
+/* ---- Records ---- */
+const PB = {k1:{lab:"Fastest 1 km", min:120, max:900, h:0}, k5:{lab:"Fastest 5 km", min:720, max:5400, h:1}, k10:{lab:"Fastest 10 km", min:1500, max:10800, h:1}, hx:{lab:"HYROX finish", min:2700, max:14340, h:1}};
+const pbs = () => state.pb || (state.pb = {});
+function recordsHtml(){
+  const t = myTotals(), onF = !!fnd(), dt = o => o && o.on ? fmtDay(parseISO(o.on)) : "", since = t.d6 && t.gain > 0 ? `+${t.d6.v - t.t0} m since your first test` : "";
+  const auto = [["Best 6-min test", t.d6 && `${t.d6.v} m`, since || dt(t.d6) || "Add your test in My details"], ["Best 1-min test", t.d1 >= 150 && t.d1 <= 600 && `${t.d1} m`, t.d1 ? "" : "Optional, on your test days"],
+    ["Longest run", t.km && `${km2(t.km.v)} km`, t.km ? dt(t.km) : "Log the distance on a run"], ["Longest streak", t.streak && `${t.streak} week${t.streak === 1 ? "" : "s"}`, t.streak ? "Every planned run done" : "Do every run in a week"]];
+  if(onF || t.ns) auto.push(["Longest non-stop run", t.ns && `${t.ns} min`, t.ns ? "" : "Log it on a Foundation run"]);
+  if(onF || t.steady) auto.push(["12-min check, steady", t.steady && `${t.steady} m`, ""]);
+  if(t.hard) auto.push(["12-min check, best effort", `${t.hard} m`, ""]);
+  const p = pbs(), typed = (k, div) => { const o = div ? (p.hx || {})[div] : p[k]; return `<button type="button" class="lrow rec" data-pb="${k}"${div ? ` data-div="${div}"` : ""}><span class="tx"><span class="lbl">${div ? `HYROX ${div}` : PB[k].lab}</span><small>${o ? [o.was > o.t ? `${fmtH(o.was - o.t)} faster than before` : "", dt(o)].filter(Boolean).join(" \u00b7 ") : ""}</small></span>${o ? `<b>${fmtH(o.t)}</b>` : `<span class="add">Add</span>`}</button>`; };
+  return `<h3 class="mh">Personal records</h3><div class="rows">${auto.map(([l, v, s]) => `<div class="rec"><span class="tx"><span class="lbl">${l}</span><small>${esc(s || "")}</small></span><b class="${v ? "" : "none"}">${v || "\u2013"}</b></div>`).join("")}</div>
+    <h4 class="rgh">Times you add yourself</h4><div class="rows">${["k1","k5","k10"].map(k => typed(k)).join("")}${DIVS.filter(d => (p.hx || {})[d]).map(d => typed("hx", d)).join("")}<button type="button" class="lrow rec" data-pb="hx"><span class="tx"><span class="lbl">${Object.keys(p.hx || {}).length ? "Another HYROX division" : "HYROX finish"}</span><small>Best time in each division</small></span><span class="add">Add</span></button></div>`;
+}
+let pbKey = "", pbDiv = "";
+function openPb(k, div){
+  pbKey = k; pbDiv = div || ""; const o = div ? (pbs().hx || {})[div] : k === "hx" ? null : pbs()[k];
+  $("pbTitle").textContent = div ? `HYROX ${div}` : PB[k].lab; $("pbDivRow").hidden = k !== "hx" || !!div; $("pbHBox").hidden = !PB[k].h;
+  if(k === "hx" && !div) $("pbDiv").value = DIVS.find(d => !(pbs().hx || {})[d]) || DIVS[0];
+  const t = o ? o.t : null, set = (id, v) => { $(id).value = t == null ? "" : String(v); };
+  set("pbH", Math.floor(t/3600)); set("pbM", Math.floor(t%3600/60)); set("pbS", t%60);
+  $("pbOn").max = today(); $("pbOn").value = (o && o.on) || ""; $("pbMsg").textContent = ""; $("pbDel").hidden = !o; $("pbModal").hidden = false; $("pbM").focus({preventScroll:true});
+}
+$("pbDiv").innerHTML = DIVS.map(d => `<option>${d}</option>`).join("");
+[["pbH",0,3],["pbM",0,59],["pbS",0,59]].forEach(([id, lo, hi]) => { let o = `<option value="">\u2013</option>`; for(let v = lo; v <= hi; v++) o += `<option value="${v}">${id === "pbH" ? v : String(v).padStart(2, "0")}</option>`; $(id).innerHTML = o; });
+$("pbSave").addEventListener("click", ()=>{
+  const c = PB[pbKey], t = (c.h ? +$("pbH").value*3600 : 0) + +$("pbM").value*60 + +$("pbS").value, on = $("pbOn").value, div = pbKey === "hx" ? pbDiv || $("pbDiv").value : "";
+  if(!t){ $("pbMsg").textContent = "Choose your time first."; return; }
+  if(t < c.min || t > c.max){ $("pbMsg").textContent = `Check that time. It should be between ${fmtH(c.min)} and ${fmtH(c.max)}.`; return; }
+  if(on > today()){ $("pbMsg").textContent = "That day hasn\u2019t happened yet."; return; }
+  const box = pbKey === "hx" ? (pbs().hx || (pbs().hx = {})) : pbs(), id = div || pbKey, old = box[id];
+  if(old && !pbDiv && pbKey === "hx" && t >= old.t){ $("pbMsg").textContent = `Your best for ${div} is already ${fmtH(old.t)}.`; return; }
+  box[id] = {t, on, was: old && t < old.t && on !== old.on ? old.t : (old && t === old.t && old.was) || 0};
+  save(state); $("pbModal").hidden = true; updateStrip(); toast(`${div ? "HYROX " + div : c.lab}: ${fmtH(t)}`);
+});
+$("pbDel").addEventListener("click", ()=>{ if(pbKey === "hx") delete pbs().hx[pbDiv]; else delete pbs()[pbKey]; save(state); $("pbModal").hidden = true; updateStrip(); toast("Record removed"); });
+$("pbCancel").addEventListener("click", ()=>{ $("pbModal").hidden = true; });
+
+/* ---- Badges. n: times earned. No badge is given for extra distance or for training through an easier week. ---- */
+function badges(){
+  const t = myTotals(), hx = Object.keys(pbs().hx || {}).length > 0, half = Math.ceil(t.now.total/2), g = Math.max(0, t.gain*100);
+  const B = (id, mark, name, n, left) => ({id, mark, name, n: Number(n) || 0, left});
+  return [
+    ["Starting", [B("first", "1", "First run", t.first, "Tick off a run"), B("test", "6\u2032", "First test", !!t.d6, "Do your 6-min test")]],
+    ["Showing up", [B("full", "\u2713", "Full week", t.full, "Do every run in a week"), B("full4", "4", "4 full weeks", t.full >= 4, `${t.full} of 4 done`), B("full8", "8", "8 full weeks", t.full >= 8, `${t.full} of 8 done`),
+      B("half", "\u00bd", "Halfway", t.half, `${t.now.runs} of ${half} runs`), B("plan", "\u2605", "Plan complete", t.plans.length, "80% of your runs, by race day")]],
+    ["Getting faster", [B("retest", "\u21bb", "Retest done", t.retest, "Do a second 6-min test"), B("up", "\u2191", "New 6-min best", t.up, "Beat your best test"), B("g5", "5%", "5% further", t.gain >= .05, g ? `${g.toFixed(1)}% so far` : "In your 6-min test"), B("g10", "10%", "10% further", t.gain >= .1, g ? `${g.toFixed(1)}% so far` : "In your 6-min test")]],
+    ["HYROX", [B("sim", "SIM", "Half race sim", t.sim, PROGRAM.some(s => s.halfSim) ? "Do your half race sim" : "In plans of 10 weeks or more"), B("rp", "RP", "Race-pace runs", t.rp, "Do every race-pace run"), B("race", "H", "HYROX finisher", hx, "Add your HYROX finish")]]
+  ];
+}
+function badgesHtml(){
+  const seen = state.seen || {}, gs = badges(), all = gs.flatMap(x => x[1]);
+  return `<h3 class="mh">Badges <small>${all.filter(b => b.n).length} of ${all.length}</small></h3>` + gs.map(([g, l]) => `<h4 class="rgh">${g}</h4><ul class="bdg">${l.map(b => `<li class="${b.n ? "on" : ""}"><span class="md" aria-hidden="true">${b.mark}</span><b>${b.name}${b.n > 1 ? ` \u00d7${b.n}` : ""}</b><small>${b.n ? (b.n > (seen[b.id] || 0) ? `<em>New</em>` : "Earned") : b.left}</small></li>`).join("")}</ul>`).join("");
+}
+function plansHtml(){
+  const l = myTotals().plans.slice().reverse();
+  return `<h3 class="mh">Completed plans</h3>` + (l.length ? `<div class="rows">${l.map(s => { const c = Math.min(s.runs, s.total);
+    return `<div class="rec done"><span class="tx"><span class="lbl">${s.weeks}-week plan</span><small>${s.race ? `Race ${parseISO(s.race).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"})}<br>` : ""}${c} of ${s.total} runs${s.t0 && s.nTests > 1 ? `<br>6-min test ${s.t0} to ${s.t1} m (${sgnPct(s.t1/s.t0 - 1)})` : ""}</small></span>${s.runs >= s.total ? `<span class="every">Every run</span>` : `<b>${Math.round(c/s.total*100)}%</b>`}</div>`; }).join("")}</div>`
+    : `<p class="hint">Do at least 80% of a plan\u2019s runs by race day and it\u2019s saved here, even after you start a new one.</p>`);
+}
+// Runs after every change: spots new badges, and redraws the lists when Progress is open.
+function updateMine(){
+  const on = badges().flatMap(x => x[1]).filter(b => b.n), seen = state.seen || {};
+  if(!state.told){ state.told = Object.fromEntries(on.map(b => [b.id, b.n])); save(state); }
+  const fresh = on.filter(b => b.n > (state.told[b.id] || 0));
+  if(fresh.length){
+    fresh.forEach(b => { state.told[b.id] = b.n; }); save(state);
+    const msg = `New badge${fresh.length > 1 ? "s" : ""}: ${fresh.map(b => b.name + (b.n > 1 ? ` \u00d7${b.n}` : "")).join(", ")}`;
+    setTimeout(()=>{ if($("toast").hidden) toast(msg); else $("toastMsg").textContent += `. ${msg}`; }, 0);
+  }
+  if(document.body.dataset.tab === "prog"){
+    patchHtml($("mineTop"), scoreCard()); patchHtml($("mine"), recordsHtml() + badgesHtml() + plansHtml());
+    if(on.some(b => b.n > (seen[b.id] || 0))){ state.seen = {...seen, ...Object.fromEntries(on.map(b => [b.id, b.n]))}; save(state); }
+    $("progDot").hidden = true;
+  } else $("progDot").hidden = !on.some(b => b.n > (seen[b.id] || 0));
+}
+document.querySelector('[data-panel="prog"]').addEventListener("click", e=>{
+  const s = e.target.closest("[data-score]"), p = e.target.closest("[data-pb]");
+  if(s){ openScore = openScore === s.dataset.score ? "" : s.dataset.score; patchHtml($("mineTop"), scoreCard()); }
+  if(p) openPb(p.dataset.pb, p.dataset.div);
+});
 
 /* ============================ WATCH EXPORT (TEST: Week 7 of the 14-week) ============================
    Builds a structured-workout .FIT file for a session, using the athlete's own test paces.
@@ -2642,11 +2857,11 @@ const ticked = o => Object.values(o || {}).filter(Boolean).length;
 function startFresh(key){
   const snap = (prog, p) => ({prog, saved: today(), race: (state.custom || {}).race || "", start: (state.custom || {}).start || "", ...p});
   const F = ["ftick","fon","flog","fchk","extra","test","retest","retest2"], past = state.past || (state.past = []);
+  if(ticked(state.ticks) || ticked(state.ftick) || Object.keys(state.km).length) keepStats("p" + Date.now());
   if(ticked(state.ticks) || ticked(state.ftick) || Object.keys(state.extra || {}).length) past.push(snap(state.prog, {...park(), ...Object.fromEntries(F.map(k => [k, state[k]]))}));
   if(key !== state.prog && state.store[key] && ticked(state.store[key].ticks)) past.push({prog: key, saved: today(), ...state.store[key]});
   state.past = past.slice(-6);
-  if(key === state.prog) unpark({}); else delete state.store[key];
-  delete state.rows[key];
+  unpark({}); delete state.store[key]; delete state.rows[key];
   state.ftick = {}; state.fon = {}; state.flog = {}; state.fchk = {ver:"", res:{}}; state.extra = {};
   const t = latest6();
   if(valid(t)){ state.test = String(t); state.retest = ""; state.retest2 = ""; ["test","retest","retest2"].forEach(k => { $(k).value = state[k]; }); }
@@ -2664,14 +2879,18 @@ async function buildPlan(quiet){
   const mine = ticked(state.ticks), here = key === state.prog ? mine : ticked((state.store[key] || {}).ticks);
   const fOld = ticked(state.ftick);
   let fresh = !sameWeek && !testOnly;
-  if(!testOnly && !sameWeek && (here || fOld)){
-    const n = here || mine + fOld, a = await askConfirm(`Is this for a new race?\nYou have ${n} run${n===1?"":"s"} ticked from an earlier plan.\n\nStart fresh: no ticks, and your latest 6-min test sets your paces. Your old plan is kept in your backup.\n\nKeep my ticks: choose this if you\u2019re only changing the date.`, "Start fresh", "Cancel", "Keep my ticks");
+  const st = planStats(livePlan());
+  if(!testOnly && !sameWeek && st && st.done && hasPlan()){
+    if(!(await askConfirm(`You finished your ${st.weeks}-week plan, with ${st.runs} of ${st.total} runs done.\nIt\u2019s saved in Completed plans, and you keep your records and badges.\n\nYour new plan starts fresh. Your latest 6-min test sets your paces.`, "Start my new plan", "Cancel"))) return false;
+  } else if(!testOnly && !sameWeek && (here || fOld)){
+    const n = here || mine + fOld, a = await askConfirm(`Is this for a new race?\nYou have ${n} run${n===1?"":"s"} ticked from an earlier plan.\n\nStart fresh: no ticks, and your latest 6-min test sets your paces. You keep your records and badges.\n\nKeep my ticks: choose this if you\u2019re only changing the date.`, "Start fresh", "Cancel", "Keep my ticks");
     if(!a) return false;
     fresh = a !== "alt";
   } else if(!testOnly && key !== state.prog && (mine || Object.keys(state.km).length)){
     if(!(await askConfirm(`Switch to a ${r.n}-week custom plan?\nYour ${progName(PROG)} ticks and distances are kept in your backup.`, "Switch", "Cancel"))) return false;
   }
   if(fresh) startFresh(key);
+  else if(key !== state.prog){ keepStats("store:" + state.prog); delete state.hist["store:" + key]; }   // that plan's ticks come back, so they count as this one's
   const track = (document.querySelector('input[name="fndq"]:checked') || {}).value || "b";
   state.custom = {race: $("raceDate").value, level: lv, start, n: r.n, x: !!r.early};
   if(r.far) state.custom.fnd = {from: keepF ? keepF.from : toISO(r.from), weeks: keepF ? keepF.weeks : r.fw, track};
@@ -2795,7 +3014,7 @@ $("moreSheet").addEventListener("click", e=>{ if(e.target === $("moreSheet")) cl
 $("mShare").addEventListener("click", ()=>{ closeMore(); $("shProg").click(); });
 $("toastUndo").addEventListener("click", ()=>{ const f = toastUndo; hideToast(); if(f) f(); });
 // Keyboard: Escape closes, Tab stays inside whichever dialog is open, focus goes back afterwards.
-const DIALOGS = ["cfModal","dayModal","arModal","shModal","moreSheet"];
+const DIALOGS = ["cfModal","dayModal","pbModal","arModal","shModal","moreSheet"];
 const openDialog = () => DIALOGS.map($).find(d => !d.hidden);
 let backTo = null;
 document.addEventListener("focusin", e=>{ if(!e.target.closest(".shmodal,.sheetwrap")) backTo = e.target; });
@@ -2806,7 +3025,7 @@ DIALOGS.forEach(id => new MutationObserver(()=>{
 }).observe($(id), {attributes:true, attributeFilter:["hidden"]}));
 document.addEventListener("keydown", e=>{
   const d = openDialog(); if(!d) return;
-  if(e.key === "Escape"){ if(d.id === "moreSheet") closeMore(); if(d.id === "shModal" || d.id === "dayModal") d.hidden = true; return; }
+  if(e.key === "Escape"){ if(d.id === "moreSheet") closeMore(); if(d.id === "shModal" || d.id === "dayModal" || d.id === "pbModal") d.hidden = true; return; }
   if(e.key !== "Tab") return;
   const f = [...d.querySelectorAll("button,input,select,a[href],summary")].filter(x => !x.disabled && x.offsetParent);
   if(!f.length) return;

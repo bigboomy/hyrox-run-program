@@ -661,6 +661,38 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
 .dayq .btn{flex:1}
 .toast{flex-wrap:wrap}
 #toastMsg{flex:1 1 auto}
+/* scores, records, badges, completed plans */
+.me{background:var(--soft);border-radius:14px;padding:14px;margin:0 0 14px}
+.mehead{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0 12px;margin:0 0 10px}
+.mehead b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.6rem;font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+.mehead span{color:var(--muted)}
+.metiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.metiles button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:86px;padding:9px 8px;border:2px solid transparent;border-radius:12px;background:var(--bg);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.metiles button[aria-expanded=true]{border-color:var(--brand)}
+.metiles b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.75rem;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.metiles b i{font-style:normal;font-size:1.05rem;margin-left:2px}
+.metiles small{font-size:.76rem;line-height:1.2;color:var(--muted)}
+.mehelp{margin:10px 0 0;font-size:.95rem;line-height:1.4}
+.mh{margin:26px 0 8px;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.6rem;font-weight:800;line-height:1.1}
+.mh small{font-family:"Barlow",Arial,sans-serif;font-size:.95rem;font-weight:500;color:var(--muted)}
+.rec{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 0;font-size:1.05rem}
+.rec .tx{flex:1;min-width:0}
+.rec .lbl{display:block;line-height:1.25}
+.rec small{display:block;font-size:.85rem;line-height:1.35;color:var(--muted)}
+.rec small:empty{display:none}
+.rec>b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rec>b.none{color:var(--muted)}
+.rec .add{color:var(--gold-ink);font-weight:600}
+.rec .every{background:var(--brand);color:#14161A;font-weight:600;font-size:.9rem;border-radius:8px;padding:4px 9px;white-space:nowrap}
+.bdg{list-style:none;margin:0;padding:14px 8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 6px;background:var(--soft);border-radius:14px}
+.bdg li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.bdg .md{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;margin:0 0 5px;border:2px dashed var(--field);color:var(--muted);font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.55rem;font-weight:800;line-height:1}
+.bdg .on .md{border:0;background:var(--brand);color:#14161A;box-shadow:inset 0 0 0 4px var(--brand),inset 0 0 0 5.5px rgba(20,22,26,.45)}
+.bdg b{font-size:.95rem;font-weight:600;line-height:1.2}
+.bdg li:not(.on) b{color:var(--muted)}
+.bdg small{font-size:.8rem;line-height:1.25;color:var(--muted)}
+.bdg em{font-style:normal;font-weight:600;color:var(--gold-ink)}
+.pbdiv{grid-column:2/-1;justify-self:end;min-height:44px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:0 12px;font:inherit;font-weight:600}
 </style>
 </head>
 <body>
@@ -818,6 +850,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
 
   <section class="panel" data-panel="prog" aria-label="Your progress">
     <h2 class="ptitle">Your progress</h2>
+    <div class="noprint" id="mineTop"></div>
   <section class="strip" id="strip" aria-label="Your progress">
     <button class="shp" id="shProg" type="button" aria-label="Share my progress"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7.500l4-4 4 4M8 11H6.500A1.500 1.500 0 005 12.500v7A1.500 1.500 0 006.500 21h11a1.500 1.500 0 001.500-1.500v-7a1.500 1.500 0 00-1.500-1.500H16"/></svg></button>
     <div class="nums" id="stripNums"></div>
@@ -832,6 +865,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
   </section>
 
     <p class="milestone" id="milestone" hidden></p>
+    <div class="noprint" id="mine"></div>
   </section>
 
   <section class="panel noprint" data-panel="cal" aria-label="Add runs to your calendar">
@@ -932,6 +966,19 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     </div>
   </div>
 
+  <div class="shmodal" id="pbModal" hidden role="dialog" aria-modal="true" aria-labelledby="pbTitle">
+    <div class="shcard">
+      <h3 id="pbTitle">Record</h3>
+      <div class="rows inset">
+        <div class="rw" id="pbDivRow"><span>Division</span><select id="pbDiv" class="pbdiv" aria-label="Division"></select></div>
+        <div class="rw"><span>Time</span><span class="picks"><span class="pk h" id="pbHBox"><select id="pbH" aria-label="Hours"></select><i aria-hidden="true">h</i></span><span class="pk min"><select id="pbM" aria-label="Minutes"></select><i aria-hidden="true">min</i></span><span class="pk sec"><select id="pbS" aria-label="Seconds"></select><i aria-hidden="true">sec</i></span></span></div>
+        <label class="rw"><span>Date <small>Optional</small></span><input id="pbOn" type="date"></label>
+      </div>
+      <p class="cbmsg bad" id="pbMsg" role="status"></p>
+      <div class="shrow"><button class="btn" id="pbSave" type="button">Save record</button><button class="btn ghost" id="pbDel" type="button">Remove</button><button class="btn ghost" id="pbCancel" type="button">Cancel</button></div>
+    </div>
+  </div>
+
   <div class="shmodal" id="dayModal" hidden role="dialog" aria-modal="true" aria-labelledby="dayTitle">
     <div class="shcard">
       <h3 id="dayTitle">When did you do it?</h3>
@@ -995,11 +1042,11 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
     <span class="tabpill" id="tabPill" aria-hidden="true"></span>
     <button type="button" data-tab="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>This week</button>
     <button type="button" data-tab="paces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l3 2M10 2h4"/></svg>Paces</button>
-    <button type="button" data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>Progress</button>
+    <button type="button" data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>Progress<span class="newdot" id="progDot" hidden></span></button>
     <button type="button" id="moreBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="moreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More<span class="newdot" id="newsDot" hidden></span></button>
   </div></nav>
 </main>
 
-<script src="app.js?v=15" defer></script>
+<script src="app.js?v=16" defer></script>
 </body>
 </html>
