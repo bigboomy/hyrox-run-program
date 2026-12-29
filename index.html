@@ -693,6 +693,30 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
 .bdg small{font-size:.8rem;line-height:1.25;color:var(--muted)}
 .bdg em{font-style:normal;font-weight:600;color:var(--gold-ink)}
 .pbdiv{grid-column:2/-1;justify-self:end;min-height:44px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:0 12px;font:inherit;font-weight:600}
+/* leaderboard */
+.pview{margin:0 0 14px}
+#boardOut{display:none}
+@media screen{body[data-board="1"] #boardOut{display:block} body[data-board="1"] #mineTop,body[data-board="1"] #strip,body[data-board="1"] #mine,body[data-board="1"] #milestone{display:none}}
+.metiles button[aria-pressed=true]{border-color:var(--brand)}
+.lbhelp{margin:0 0 10px;font-size:.95rem;line-height:1.4;color:var(--muted)}
+.lb{list-style:none;margin:0;padding:0 14px;background:var(--soft);border-radius:14px;overflow:hidden}
+.lb li{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0}
+.lb li+li{border-top:1px solid var(--rule)}
+.lb .me1{background:var(--tint);margin:0 -14px;padding:8px 14px}
+.lb .rk{flex:none;min-width:28px;text-align:center;font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums}
+.lb .tx{flex:1;min-width:0}
+.lb .lbl{display:block;font-size:1.05rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.lb em{font-style:normal;font-size:.85rem;color:var(--gold-ink)}
+.lb small{display:block;font-size:.85rem;line-height:1.35;color:var(--muted)}
+.lb li>b{font-family:"Barlow Condensed",Arial,sans-serif;font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb li>b i{font-style:normal;font-size:1rem;margin-left:2px}
+.lbfoot{margin:10px 0 0;text-align:center;font-size:.9rem;color:var(--muted)}
+.lbacts{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 22px;margin:10px 0 6px}
+.join h3{margin:0 0 4px;font-size:1.5rem}
+.join p{margin:0 0 12px;line-height:1.4}
+.join label{display:block;font-weight:600;margin:0 0 6px}
+.join input{width:100%;min-height:48px;margin:0 0 12px;padding:0 12px;border:2px solid var(--field);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.05rem}
+.join .cbmsg:empty{display:none}
 </style>
 </head>
 <body>
@@ -850,6 +874,8 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
 
   <section class="panel" data-panel="prog" aria-label="Your progress">
     <h2 class="ptitle">Your progress</h2>
+    <div class="seg pview noprint" role="radiogroup" aria-label="Show"><label><input type="radio" name="pview" value="mine" checked><span>My progress</span></label><label><input type="radio" name="pview" value="board"><span>Leaderboard</span></label><span class="th" aria-hidden="true"></span></div>
+    <div class="noprint" id="boardOut"></div>
     <div class="noprint" id="mineTop"></div>
   <section class="strip" id="strip" aria-label="Your progress">
     <button class="shp" id="shProg" type="button" aria-label="Share my progress"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7.500l4-4 4 4M8 11H6.500A1.500 1.500 0 005 12.500v7A1.500 1.500 0 006.500 21h11a1.500 1.500 0 001.500-1.500v-7a1.500 1.500 0 00-1.500-1.500H16"/></svg></button>
@@ -1047,6 +1073,6 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
   </div></nav>
 </main>
 
-<script src="app.js?v=16" defer></script>
+<script src="app.js?v=17" defer></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // Offline helper: checks GitHub for the latest version first (skipping the browser's 10-minute saved copy).
 // With no signal, or a connection too slow to answer in 3 seconds, it opens the last saved copy instead.
 // On every push: raise the number here AND in index.html (app.js?v=N), so a page never runs with an older app.js.
-const CACHE = "hyrox-run-v16", WAIT = 3000;
+const CACHE = "hyrox-run-v17", WAIT = 3000;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => {

@@ -7,6 +7,10 @@
  *  Athletes tab: one row per athlete, updated in place on every sync: where they are in their plan,
  *                status (on track / behind / test due), runs done, last logged, hard runs and extra minutes
  *                in the last 14 days, 1-min test and priority, latest 12-min check, race goal, Foundation.
+ *  Board tab:    the leaderboard. One row per athlete who chose to join. The app only ever gets back usernames,
+ *                scores, race day and plans done, never emails.
+ *                Hide someone: type yes in their Hide column.
+ *                New phone, no backup: clear their Key cell, then they join again with the same email.
  */
 const ATHLETES_SHEET = 'Athletes';
 const ATHLETE_HEAD = ['Email', 'Name', 'Coach', 'Program', 'Race date', 'Where', 'Status', 'Runs done',
@@ -21,6 +25,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.website) return out({ status: 'added' }); // bot trap: pretend success, write nothing
+    if (d.kind === 'board') return board(d);
     return d.kind === 'progress' ? saveProgress(d) : saveResult(d);
   } catch (err) {
     return out({ status: 'error' });
@@ -114,6 +119,95 @@ function saveAthlete(email, name, d) {
     if (i >= 0) { sh.getRange(i + 2, 1, 1, row.length).setValues([row]); return; }
   }
   sh.appendRow(row);
+}
+
+/* ---------------- leaderboard ----------------
+ * Each phone makes its own private key when the athlete joins. Only a fingerprint of it is kept here, so nobody can
+ * post as someone else, even with access to this sheet. d.action: join, save (scores in, list back) or leave.
+ */
+const BOARD_SHEET = 'Board';
+const BOARD_HEAD = ['Username', 'Email', 'Key', 'Hide', 'Week of', 'This week %', 'Consistency %', 'Streak', 'Total %',
+  'Improvement %', '6-min test (m)', 'Race date', 'Plans done', 'Coach', 'Joined', 'Updated'];
+const ZONE = 'Australia/Melbourne';
+
+function board(d) {
+  const key = String(d.key || '');
+  if (!/^[0-9a-f]{32}$/.test(key)) return out({ status: 'invalid' });
+  const print = fingerprint(key);
+  const sh = boardSheet();
+  const last = sh.getLastRow();
+  const rows = last > 1 ? sh.getRange(2, 1, last - 1, BOARD_HEAD.length).getValues() : [];
+  const mine = rows.findIndex(r => String(r[2]) === print);
+
+  if (d.action === 'leave') {
+    if (mine >= 0) sh.deleteRow(mine + 2);
+    return out({ status: 'left' });
+  }
+  if (d.action !== 'join' && mine < 0) return out({ status: 'unknown' });   // removed, or its key was reset
+
+  let at = mine;
+  const row = mine >= 0 ? rows[mine].slice() : BOARD_HEAD.map(() => '');
+  if (d.action === 'join') {
+    const user = String(d.username || '').trim();
+    const email = String(d.email || '').trim().toLowerCase().slice(0, 120);
+    if (!/^[A-Za-z][A-Za-z0-9_.]{2,15}$/.test(user) || !validEmail(email)) return out({ status: 'invalid' });
+    const byEmail = rows.findIndex(r => String(r[1]).toLowerCase() === email);
+    if (mine < 0 && byEmail >= 0) {
+      if (String(rows[byEmail][2]).trim()) return out({ status: 'email-used' });
+      at = byEmail;                                                // key cleared by a coach: this phone takes the row over
+      rows[byEmail].forEach((v, i) => { row[i] = v; });
+    } else if (mine >= 0 && byEmail >= 0 && byEmail !== mine) return out({ status: 'email-used' });
+    if (rows.some((r, i) => i !== at && String(r[0]).toLowerCase() === user.toLowerCase())) return out({ status: 'name-used' });
+    if (at < 0 && rows.length >= 500) return out({ status: 'full' });
+    row[0] = user; row[1] = email; row[2] = print;
+    if (!row[14]) row[14] = stamp('yyyy-MM-dd');
+  }
+
+  const s = d.scores || {};
+  const num = (v, lo, hi) => { const n = Number(v); return v === '' || v === null || v === undefined || !(n >= lo && n <= hi) ? '' : Math.round(n * 10) / 10; };
+  const date = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  row[4] = date(s.mon); row[5] = num(s.week, 0, 100); row[6] = num(s.cons, 0, 100); row[7] = num(s.streak, 0, 80);
+  row[8] = num(s.total, 0, 100); row[9] = num(s.gain, -60, 100); row[10] = num(s.six, 600, 2600);
+  row[11] = date(s.race); row[12] = num(s.plans, 0, 50); row[13] = coach(d); row[15] = stamp('yyyy-MM-dd HH:mm');
+  if (at >= 0) { sh.getRange(at + 2, 1, 1, row.length).setValues([row]); rows[at] = row; }
+  else { sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setValues([row]); rows.push(row); at = rows.length - 1; }
+
+  return out({ status: 'ok', name: String(row[0]), list: boardList(rows, at) });
+}
+
+// What the app gets back. This week only counts if it was sent this week. Consistency and Streak need an update since
+// the start of last week, so nobody keeps a streak by not opening the app.
+function boardList(rows, me) {
+  const now = new Date(), dow = Number(Utilities.formatDate(now, ZONE, 'u'));          // 1 = Monday
+  const monday = back => Utilities.formatDate(new Date(now.getTime() - (dow - 1 + back) * 864e5), ZONE, 'yyyy-MM-dd');
+  const thisWeek = monday(0), lastWeek = monday(7);
+  const n = v => v === '' || v === null ? null : Number(v);
+  return rows.map((r, i) => {
+    if (i !== me && (/^y/i.test(String(r[3]).trim()) || !String(r[0]).trim())) return null;
+    const wk = day(r[4]), recent = wk >= lastWeek;
+    return { u: String(r[0]), week: wk === thisWeek ? n(r[5]) : null, cons: recent ? n(r[6]) : null, streak: recent ? n(r[7]) : null,
+      total: n(r[8]), gain: n(r[9]), six: n(r[10]), race: day(r[11]), plans: n(r[12]) || 0, me: i === me };
+  }).filter(Boolean);
+}
+
+function boardSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(BOARD_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(BOARD_SHEET);
+    sh.getRange(1, 1, sh.getMaxRows(), BOARD_HEAD.length).setNumberFormat('@');   // plain text, so a username like May2026 isn't turned into a date
+    sh.getRange(1, 1, 1, BOARD_HEAD.length).setValues([BOARD_HEAD]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function fingerprint(key) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+}
+function stamp(format) { return Utilities.formatDate(new Date(), ZONE, format); }
+function day(v) {
+  return Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, ZONE, 'yyyy-MM-dd') : String(v || '').slice(0, 10);
 }
 
 /* ---------------- helpers ---------------- */

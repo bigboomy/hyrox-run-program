@@ -769,7 +769,7 @@ function setTab(tab, focus){
   if(tab === "week") centreWeek();
   if(tab === "backup") renderBackup();
   if(tab === "news") renderNews();
-  if(tab === "prog") updateMine();
+  if(tab === "prog"){ updateMine(); paintBoard(); if(boardView) syncBoard(); }
   paintTabs();
   if(!focus) return;
   if(focus === "plan"){ customOpen = true; renderProgPick(); }
@@ -780,6 +780,10 @@ function setTab(tab, focus){
 /* ============================ WHAT'S NEW ============================
    Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
 const NEWS = [
+  {id:6, when:"29 December 2026", title:"The leaderboard is here", items:[
+    ["Join with a username", "Open Progress, then Leaderboard. Choose a username to see your rank for six scores. Tap a score to change the list.", ["prog", "Open Progress"]],
+    ["You choose to join", "Nobody sees you until you do. Others see your username, scores, race day and plans done, never your email."]
+  ]},
   {id:5, when:"29 December 2026", title:"Records, badges and your scores", items:[
     ["Your scores", "Progress now opens with six scores, such as this week, your streak and your 6-minute test. Tap one to see how it\u2019s worked out.", ["prog", "Open Progress"]],
     ["Personal records", "Your best tests, longest run and longest streak fill in by themselves. Add your fastest 1, 5 and 10 km, and your HYROX finishes."],
@@ -1418,6 +1422,13 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
   state.ticks[id] = true; markDay(id, true); save(state); render(); updateStrip(); queueSync();
   toast(`${PROGRAM[i].w ? tickName(id) : "6-min test"} ticked, done ${dayWord(runDate(id)).replace(/^[TY](?=oday|ester)/, c => c.toLowerCase())}`, null, 8000, id);
 }));
+// Offers to correct a mistyped email ending, such as gmail.con.
+async function checkMail(){
+  const fix = String(state.email || "").trim().replace(/\.(con|cmo|cpm|vom|comm|ocm|xom)$/i, ".com").replace(/@(gmial|gmai|gamil|gnail)\.com$/i, "@gmail.com");
+  if(fix === state.email || !(await askConfirm(`Did you mean ${fix}?`, "Yes, fix it", "No, keep mine"))) return;
+  state.email = fix; $("email").value = fix; save(state); updateSummaries(); queueSync();
+}
+$("email").addEventListener("change", checkMail);
 ["restHr","peakHr"].forEach(k=>{
   $(k).value = state[k]||"";
   $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); renderHr(); render(); updateSummaries(); });
@@ -1915,6 +1926,7 @@ function updateMine(){
     patchHtml($("mineTop"), scoreCard()); patchHtml($("mine"), recordsHtml() + badgesHtml() + plansHtml());
     if(on.some(b => b.n > (seen[b.id] || 0))){ state.seen = {...seen, ...Object.fromEntries(on.map(b => [b.id, b.n]))}; save(state); }
     $("progDot").hidden = true;
+    if(boardView) paintBoard();
   } else $("progDot").hidden = !on.some(b => b.n > (seen[b.id] || 0));
 }
 document.querySelector('[data-panel="prog"]').addEventListener("click", e=>{
@@ -1922,6 +1934,126 @@ document.querySelector('[data-panel="prog"]').addEventListener("click", e=>{
   if(s){ openScore = openScore === s.dataset.score ? "" : s.dataset.score; patchHtml($("mineTop"), scoreCard()); }
   if(p) openPb(p.dataset.pb, p.dataset.div);
 });
+
+/* ============================ LEADERBOARD ============================
+   Opt-in and separate from sharing with a coach. state.board = {name, key}: the key is made on this phone, sent with every
+   update and never shown, so nobody else can post under this username. It's in the backup, so a new phone keeps the name.
+   The script sends back usernames, scores, race day and plans done for people who joined, never emails. */
+const BOARD_CACHE = KEY + ".board";
+const MEASURES = [["week","This week"],["cons","Consistency"],["streak","Streak"],["total","Total progress"],["gain","Improvement"],["six","6-min test"]];
+let boardView = false, boardBy = "week", boardMsg = "", boardBusy = false, boardTimer = null;
+let boardData = (()=>{ try{ return JSON.parse(localStorage.getItem(BOARD_CACHE)) || null; }catch(e){ return null; } })();   // {at, list}
+const validMail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v || "");
+function boardScores(){
+  const s = myScores(), n = v => v == null ? "" : v;
+  return {mon: toISO(mondayOf(new Date())), week:n(s.week), cons:n(s.cons), streak:s.streak, total: hasPlan() ? s.total : "", gain: s.gain == null ? "" : Math.round(s.gain*1000)/10,
+    six:n(s.latest), race: hasPlan() ? state.custom.race : "", plans: myTotals().plans.length};
+}
+async function boardCall(action, extra){
+  const res = await fetch(SHEET_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({kind:"board", action, coach:state.coach, scores:boardScores(), ...extra})});
+  return res.json();
+}
+function setBoard(list){
+  boardData = list ? {at: Date.now(), list} : null;
+  try{ list ? localStorage.setItem(BOARD_CACHE, JSON.stringify(boardData)) : localStorage.removeItem(BOARD_CACHE); }catch(e){}
+}
+async function syncBoard(){
+  clearTimeout(boardTimer); boardTimer = null;
+  if(!state.board || boardBusy) return;
+  boardBusy = true; paintBoard();
+  const key = state.board.key;
+  try{
+    const d = await boardCall("save", {key});
+    if(!state.board || state.board.key !== key) return;
+    if(d.status === "ok"){ setBoard(d.list); boardMsg = ""; }
+    else if(d.status === "unknown"){ state.board = null; save(state); setBoard(null); boardMsg = "Your username isn\u2019t on the leaderboard any more. You can join again."; }
+    else boardMsg = "Couldn\u2019t update the leaderboard. Try again soon.";
+  }catch(e){ boardMsg = "No connection, so this may be out of date."; }
+  finally{ boardBusy = false; paintBoard(); }
+}
+function queueBoard(){ if(!state.board) return; clearTimeout(boardTimer); boardTimer = setTimeout(syncBoard, 4000); }
+
+const JOIN_SAYS = {"name-used":"That username is taken. Try another.", "email-used":"Your email is already on the leaderboard. Restore your backup on this phone, or ask your coach to reset it.", "full":"The leaderboard is full. Ask your coach."};
+async function joinBoard(name){
+  const say = m => { boardMsg = m; paintBoard(); };
+  if(!/^[A-Za-z][A-Za-z0-9_.]{2,15}$/.test(name)) return say("Use 3 to 16 letters, numbers, dots or underscores, starting with a letter.");
+  if(!validMail(state.email)) return say("Add your email in My details first. It keeps your username yours.");
+  if(boardBusy) return;
+  await checkMail();
+  boardBusy = true; boardMsg = ""; paintBoard();
+  const key = (state.board && state.board.key) || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join(""), renaming = !!state.board;
+  try{
+    const d = await boardCall("join", {key, username:name, email:state.email});
+    if(d.status === "ok"){ state.board = {name:d.name, key}; save(state); setBoard(d.list); boardRename = false; toast(renaming ? "Username changed" : "You\u2019re on the leaderboard"); }
+    else boardMsg = JOIN_SAYS[d.status] || "The leaderboard isn\u2019t open yet. Try again later.";
+  }catch(e){ boardMsg = "Couldn\u2019t connect. Check your signal and try again."; }
+  finally{ boardBusy = false; paintBoard(); }
+}
+async function leaveBoard(){
+  if(!(await askConfirm("Leave the leaderboard?\nThis removes your username, scores and race day from it. Your own progress stays.", "Leave", "Cancel"))) return;
+  try{
+    const d = await boardCall("leave", {key:state.board.key});
+    if(d.status !== "left") throw 0;
+    state.board = null; save(state); setBoard(null); boardMsg = ""; toast("You\u2019ve left the leaderboard");
+  }catch(e){ boardMsg = "Couldn\u2019t remove you just now. Check your signal and try again."; }
+  paintBoard();
+}
+let boardRename = false, boardTyped = null;
+// Ranked rows for one measure. Equal scores share a rank (1, 1, 3). No score yet: listed last, without a rank.
+function boardRanks(by){
+  const mine = boardScores(), v = x => x === "" || x == null ? null : Number(x);
+  const l = ((boardData && boardData.list) || []).map(x => x.me ? {...x, u:state.board.name, ...Object.fromEntries(MEASURES.map(([k]) => [k, v(mine[k])])), race:mine.race, plans:mine.plans} : {...x});
+  const has = l.filter(x => x[by] != null).sort((a, b) => b[by] - a[by] || a.u.localeCompare(b.u)), none = l.filter(x => x[by] == null).sort((a, b) => a.u.localeCompare(b.u));
+  has.forEach((x, i) => { x.rank = i && has[i-1][by] === x[by] ? has[i-1].rank : i+1; });
+  return {rows: has.concat(none), of: has.length, me: has.find(x => x.me)};
+}
+function boardVal(by, v){ return v == null ? "\u2013" : by === "six" ? `${v}<i>m</i>` : by === "streak" ? `${v}<i>wk</i>` : by === "gain" ? sgnPct(v/100) : v + "%"; }
+function raceShort(iso){
+  if(!iso) return "No race set";
+  const d = parseISO(iso), w = Math.round((mondayOf(d) - mondayOf(new Date()))/WEEK_MS);
+  return iso < today() ? `Raced ${fmtDay(d)}` : `Race ${fmtDay(d)} \u00b7 ${w === 0 ? "this week" : `${w} week${w === 1 ? "" : "s"} to go`}`;
+}
+function joinHtml(){
+  const v = boardTyped != null ? boardTyped : boardRename ? state.board.name : "";
+  return `<form class="me join" id="joinForm"><h3>${boardRename ? "Change your username" : "Join the leaderboard"}</h3>
+    ${boardRename ? "" : `<p>See how you\u2019re going beside everyone else on the program.</p>`}
+    <label for="joinName">Username</label><input id="joinName" type="text" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(v)}">
+    ${boardRename ? "" : `<p class="hint"><b>Everyone on the leaderboard sees:</b> your username, six scores, race day and how many plans you\u2019ve finished.<br><b>Only your coach sees:</b> the email it belongs to. You can leave any time.</p>`}
+    <p class="cbmsg bad" id="joinMsg" role="status">${esc(boardMsg)}</p>
+    <div class="shrow"><button class="btn" type="submit"${boardBusy ? " disabled" : ""}>${boardBusy ? "Saving\u2026" : boardRename ? "Save username" : "Join"}</button>${boardRename ? `<button class="btn ghost" type="button" data-board="norename">Cancel</button>` : validMail(state.email) ? "" : `<button class="btn ghost" type="button" data-tab="setup" data-focus="email">Add my email</button>`}</div></form>`;
+}
+function boardHtml(){
+  if(!state.board || boardRename) return joinHtml();
+  const tiles = scoreTiles(), t = tiles.find(x => x[0] === boardBy), R = boardRanks(boardBy);
+  const rankOf = k => { const x = boardRanks(k); return x.me ? `#${x.me.rank} of ${x.of}` : "No rank yet"; };
+  const when = boardBusy ? "Updating\u2026" : boardMsg || (boardData ? `Updated ${new Date(boardData.at).toLocaleTimeString(undefined, {hour:"numeric", minute:"2-digit"})}` : "");
+  return `<div class="me"><div class="mehead"><b>${esc(state.board.name)}</b><span>${esc(raceShort(hasPlan() ? state.custom.race : ""))}</span></div>
+    <div class="metiles">${tiles.map(([k, l, v]) => `<button type="button" data-measure="${k}" aria-pressed="${k === boardBy}"><small>${l}</small><b>${v}</b><small>${rankOf(k)}</small></button>`).join("")}</div></div>
+    <h3 class="mh">${t[1]}</h3><p class="lbhelp">${t[4]}</p>
+    <ol class="lb">${R.rows.map(x => `<li class="${x.me ? "me1" : ""}"><span class="rk">${x.rank || "\u2013"}</span><span class="tx"><span class="lbl">${esc(x.u)}${x.me ? ` <em>You</em>` : ""}</span><small>${esc(raceShort(x.race))}${x.plans ? ` \u00b7 ${x.plans}\u00a0plan${x.plans === 1 ? "" : "s"}\u00a0done` : ""}</small></span><b>${boardVal(boardBy, x[boardBy])}</b></li>`).join("")}</ol>
+    ${R.rows.length === 1 ? `<p class="hint">You\u2019re the first one here. Others show up as they join.</p>` : ""}
+    <p class="lbfoot" role="status">${esc(when)}</p>
+    <div class="lbacts"><button type="button" class="clink" data-board="refresh">Refresh</button><button type="button" class="clink" data-board="rename">Change username</button><button type="button" class="clink" data-board="leave">Leave</button></div>`;
+}
+function paintBoard(){
+  document.body.dataset.board = boardView ? "1" : "";
+  if(boardView && document.body.dataset.tab === "prog") patchHtml($("boardOut"), boardHtml());
+}
+document.querySelectorAll('input[name="pview"]').forEach(x => x.addEventListener("change", ()=>{
+  boardView = x.value === "board" && x.checked; boardMsg = ""; boardRename = false; boardTyped = null; paintBoard();
+  if(boardView) syncBoard(); else updateMine();
+}));
+$("boardOut").addEventListener("click", e=>{
+  const m = e.target.closest("[data-measure]"), b = e.target.closest("[data-board]");
+  if(m){ boardBy = m.dataset.measure; paintBoard(); }
+  if(!b) return;
+  const a = b.dataset.board;
+  if(a === "refresh") syncBoard();
+  if(a === "leave") leaveBoard();
+  if(a === "rename" || a === "norename"){ boardRename = a === "rename"; boardMsg = ""; boardTyped = null; paintBoard(); if(boardRename) $("joinName").focus(); }
+});
+$("boardOut").addEventListener("input", e=>{ if(e.target.id === "joinName") boardTyped = e.target.value; });
+$("boardOut").addEventListener("submit", e=>{ e.preventDefault(); joinBoard($("joinName").value.trim()); });
 
 /* ============================ WATCH EXPORT (TEST: Week 7 of the 14-week) ============================
    Builds a structured-workout .FIT file for a session, using the athlete's own test paces.
@@ -2585,6 +2717,7 @@ function athleteSummary(){
   };
 }
 function queueSync(){
+  queueBoard();   // its own opt-in, so it doesn't depend on sharing with a coach
   if(!state.unlocked || !state.email || state.share === false) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncProgress, 3000);
@@ -2963,6 +3096,7 @@ async function restoreBackup(file){
   const st = data.state, when = data.saved ? fmtDay(new Date(data.saved)) : "an unknown date";
   const n = Object.values(st.ticks || {}).filter(Boolean).length;
   if(!(await askConfirm(`Restore the backup from ${when}${st.name ? " (" + st.name + ")" : ""}?\n${n} ticked session${n === 1 ? "" : "s"}. This replaces everything saved on this device.`, "Restore", "Cancel"))) return;
+  if(!st.board && state.board && st.email === state.email) st.board = state.board;   // joined after this backup: keep the username
   // Rows sent since this backup was made still need blanking if the backup doesn't have them.
   if(st.email === state.email){ const rs = st.rows || (st.rows = {}); [st.store || {}, {[st.prog]: st}].forEach(o => Object.entries(o).forEach(([k, p]) => { rs[k] = rs[k] || {}; Object.keys(p.ticks || {}).forEach(id => { if(id[0] === "s" && p.ticks[id]) rs[k][id] = 1; }); }));
     Object.entries(state.rows || {}).forEach(([k, v]) => { rs[k] = {...(rs[k] || {}), ...v}; }); }
@@ -2987,7 +3121,7 @@ document.addEventListener("visibilitychange", ()=>{
   if(document.hidden || shownDay === today()) return;
   const was = viewWeek, wasNow = lastNow; shownDay = today(); lastNow = calendarWeek();
   if(was === wasNow) viewWeek = defaultWeek();
-  render(); updateStrip();
+  render(); updateStrip(); queueBoard();
 });
 let lastNow = calendarWeek();
 
