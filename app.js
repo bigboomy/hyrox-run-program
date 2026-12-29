@@ -276,10 +276,23 @@ function buildCustom(N, lv, early){
 // "c12r" -> registers and returns the generated program (or null if the key isn't a valid custom key).
 function ensureProgram(key){
   if(PROGRAMS[key]) return PROGRAMS[key];
-  const m = /^c(\d{1,2})([nre])(x?)$/.exec(String(key||""));
+  const m = /^c(\d{1,2})([nre])(x?)(?:([+-])(\d{1,2}))?$/.exec(String(key||""));
   if(!m || +m[1] < 8 || +m[1] > 16) return null;
+  if(m[4]) return (PROGRAMS[key] = shiftPlan(ensureProgram(key.split(/[+-]/)[0]), key, m[4], +m[5]));
   return (PROGRAMS[key] = buildCustom(+m[1], m[2], m[3] === "x"));
 }
+/* An athlete who is a week ahead of or behind the calendar keeps the same plan with one Build week done twice ("c14e+9")
+   or left out ("c14e-9"), so every week after it still lines up with the race. s.k is the session's place in the original
+   plan (r = the repeat), which is how ticks follow it. The coach's sheet knows the plan by its original key. */
+function shiftPlan(P, key, sign, R){
+  const src = []; for(let w = 1; w <= P.weeks; w++){ if(sign === "-" && w === R) continue; src.push({w}); if(sign === "+" && w === R) src.push({w, rep:true}); }
+  const at = w => src.findIndex(x => x.w === w && !x.rep) + 1, phases = {0:P.phases[0]}, bonus = {}, S = [Object.assign({}, P.sessions[0], {k:"0"})];
+  src.forEach((x, i) => { const nw = i+1; phases[nw] = P.phases[x.w];
+    if(P.bonus[x.w]) bonus[nw] = Object.assign({}, P.bonus[x.w], {w:nw});
+    P.sessions.forEach((s, j) => { if(s.w === x.w) S.push(Object.assign({}, s, {w:nw, k:j + (x.rep ? "r" : "")})); }); });
+  return Object.assign({}, P, {key, base:P.key, weeks:src.length, retest:at(P.retest), retest2:P.retest2 ? at(P.retest2) : 0, phases, sessions:S, bonus, src, repeat: sign === "+" ? R+1 : 0});
+}
+const planKey = P => P.base || P.key;
 let PROG = PROGRAMS["14"], PROGRAM = PROG.sessions, PHASES = PROG.phases;
 
 // Coaches shown in the picker. Add an entry here and it appears in the app.
@@ -633,6 +646,57 @@ function renderRace(){
   sum.textContent = g ? `Goal ${goalText(g.fin)} \u00b7 race pace ${fmt(g.pace)} /km` : `Last race pace ${fmt(l.pace)} /km`;
 }
 
+/* ============================ WHICH WEEK THE ATHLETE IS IN ============================ */
+// Moving from week pw to week pw+d (d is 1 or -1): the plan to change to, or null when there's no Build week to use.
+function weekMove(d){
+  const pw = planWeekNow(), f = fnd(), to = pw + d, P = PROG;
+  if(pw == null || P.early || !P.custom || (f && fndWeekNow() <= f.weeks) || to < 1 || to >= P.weeks || (d < 0 && pw < 2)) return null;
+  const used = w => PROGRAM.some((s, i) => s.w === w && (state.ticks["s"+i] || state.km["s"+i]));
+  if(P.base){   // already adjusted: only the way back is offered
+    const plus = !!P.repeat, R = +P.key.split(/[+-]/)[1];
+    if(plus && d < 0 && P.repeat > pw && !used(P.repeat)) return {key:P.base, d, to, undo:"rep", R};
+    if(!plus && d > 0 && R >= to) return {key:P.base, d, to, undo:"out", R};
+    return null;
+  }
+  if(d < 0 && P.weeks <= 8) return null;
+  const sim = (P.sessions.find(s => s.halfSim) || {}).w || 0, build = [];
+  for(let w = 1; w <= P.weeks; w++) if(P.phases[w] === "Build" && w !== sim && (d > 0 ? w >= to : w > pw && !used(w))) build.push(w);
+  const R = build.filter(w => w < sim).pop() || build[0];
+  return R ? {key:P.key + (d > 0 ? "+" : "-") + R, d, to, R} : null;
+}
+function moveText(m){
+  const st = fmtDay(addDays(parseISO(state.custom.start), -7*m.d));
+  return m.undo === "rep" ? `Week ${m.R} won\u2019t be repeated any more.` : m.undo === "out" ? `Week ${m.R} goes back into your plan.`
+    : m.d > 0 ? `That gives you a spare week before your race, so you\u2019ll do Week ${m.R} twice.` : `That leaves you a week short, so Week ${m.R} is left out.`;
+}
+function renderNowWeek(){
+  const box = $("nowWeek"), pw = planWeekNow(), up = hasPlan() ? weekMove(1) : null, down = hasPlan() ? weekMove(-1) : null;
+  box.hidden = !(up || down); if(box.hidden) return;
+  const st = parseISO(state.custom.start);
+  $("nowSel").innerHTML = [down && [pw-1, `Week ${pw-1}`], [pw, pw < 1 ? "Not started" : `Week ${pw}`], up && [pw+1, `Week ${pw+1}`]].filter(Boolean).map(([v, t]) => `<option value="${v}"${v === pw ? " selected" : ""}>${t}</option>`).join("");
+  $("nowHint").textContent = `Week 1 ${st > new Date() ? "starts" : "started"} ${fmtDay(st)}. Ahead or behind? Choose the week you\u2019re really in and the dates move with you. Your ticks stay.`;
+}
+// Carries ticks, days, km, extras and the sheet's record across to the same sessions in the changed plan.
+function moveWeek(m, start){
+  const A = PROG, B = ensureProgram(m.key), k = (P, i) => P.sessions[i].k || String(i), at = {}, wk = {};
+  B.sessions.forEach((s, j) => { at[k(B, j)] = j; });
+  A.sessions.forEach((s, i) => { const j = at[k(A, i)]; if(j != null) wk[s.w] = B.sessions[j].w; });
+  const id = x => { if(x[0] === "b"){ const w = wk[+x.slice(1)]; return w ? "b"+w : null; } const j = at[k(A, +x.slice(1))]; return j == null ? null : "s"+j; };
+  ["ticks","km","on","skip"].forEach(n => { state[n] = Object.fromEntries(Object.entries(state[n]).map(([x, v]) => [id(x), v]).filter(e => e[0])); });
+  state.carry = {};
+  state.extra = Object.fromEntries(Object.entries(state.extra || {}).map(([x, v]) => [x[0] === "w" && wk[+x.slice(1)] ? "w" + wk[+x.slice(1)] : x, v]));
+  // the sheet goes by week and run, so a row already sent keeps its week and run, whatever session sits there now
+  const rows = state.rows[planKey(A)] || {}, spot = {}; B.sessions.forEach((s, j) => { spot[s.w + "|" + s.run] = "s"+j; });
+  state.rows[planKey(B)] = Object.fromEntries(Object.keys(rows).map(x => { const s = A.sessions[+x.slice(1)]; return [s && spot[s.w + "|" + s.run], 1]; }).filter(e => e[0]));
+  state.prog = m.key; state.custom.start = start; state.start = start;
+  openDone.clear(); usePlan();
+}
+function usePlan(){
+  ensureProgram(state.prog); PROG = PROGRAMS[state.prog]; PROGRAM = PROG.sessions; PHASES = PROG.phases;
+  if($("startDate")) $("startDate").value = state.start;
+  save(state); viewWeek = defaultWeek(); renderProgPick(); render(); updateStrip(); updateCalHints(); updateSummaries(); queueSync();
+}
+
 /* ============================ CUSTOM PLAN SETUP ============================ */
 let customOpen = false;   // set open on load when no plan is built yet (see EVENTS)
 const DAY = 864e5;
@@ -640,16 +704,24 @@ function mondayOf(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.ge
 // Works out the plan from a race date: weeks (8–16) and the Monday Week 1 starts.
 // startIso is optional: only offered when the race is more than 16 weeks away.
 // More than 16 weeks away: Foundation fills the gap, then a 16-week plan finishes at the race.
+let startTouched = false;
+// This week suits a new athlete who already has a test result, while there's still time to fit the runs in (Mon to Thu).
+function startNow(){
+  const el = document.querySelector('input[name="startq"]:checked');
+  return startTouched && el ? el.value === "now" : !hasPlan() && valid(latest6()) && (new Date().getDay()+6)%7 <= 3;
+}
 function customFromRace(iso){
   if(!iso) return {err:"Choose your race date."};
-  const raceMon = mondayOf(parseISO(iso)), from = nextMonday();
+  const raceMon = mondayOf(parseISO(iso)), from = startNow() ? mondayOf(new Date()) : nextMonday();
   const total = Math.round((raceMon - from) / (7*DAY)) + 1;
   if(total < 8) return {err:"Your race is less than 8 weeks away. Plans need at least 8 weeks, so pick a later race or talk to your coach about a short block."};
   if(total <= 16) return {n: total, start: from, raceMon, far:false, early:false, fw:0};
   return {n:16, start: addDays(raceMon, -15*7), raceMon, far:true, early:false, fw: total - 16, from};
 }
+function paintStart(){ const v = startNow() ? "now" : "next"; document.querySelectorAll('input[name="startq"]').forEach(x => { x.checked = x.value === v; }); }
 function renderCustomBox(){
   if(!$("customBox")) return;
+  paintStart(); renderNowWeek();
   const c = state.custom || {};
   if(document.activeElement !== $("raceDate")) $("raceDate").value = c.race || "";
   $("level").value = c.level || "r";
@@ -670,6 +742,7 @@ function renderCustomBox(){
   }
 }
 function previewCustom(){
+  paintStart();
   const r = customFromRace($("raceDate").value), msg = $("customMsg");
   $("fndWrap").hidden = !r.far;
   msg.className = "cbmsg" + (r.err ? " bad" : "");
@@ -677,7 +750,7 @@ function previewCustom(){
   const end = fmtDay(addDays(r.start, (r.n-1)*7));
   msg.textContent = r.far
     ? `Your race is ${r.fw + 16} weeks away. You'll start with ${r.fw} week${r.fw===1?"":"s"} of Foundation from ${fmtDay(r.from)} to build your base, then your 16-week plan from ${fmtDay(r.start)}. Race week starts ${end}.`
-    : `${r.n}-week plan. Week 1 starts ${fmtDay(r.start)}. Do your 6-min test the week before.`;
+    : `${r.n}-week plan. Week 1 starts ${fmtDay(r.start)}. ${startNow() ? (valid(latest6()) ? "Your 6-min test is done, so go straight into Week 1." : "Do your 6-min test first, then start your runs.") : "Do your 6-min test the week before."}`;
 }
 
 function progName(p){ return p.custom ? `${p.weeks}-week custom plan` : `${p.weeks}-week program`; }
@@ -746,7 +819,7 @@ function renderWeekHead(){
   const isF = viewWeek.startsWith("wkf"), n = +viewWeek.replace(/\D/g, "");
   const st = isF ? fndMonday(n) : hasPlan() && n > 0 ? addDays(parseISO(state.custom.start), (n-1)*7) : null;
   $("whTitle").innerHTML = isF ? `Foundation F${n} <small>of ${fnd().weeks}</small>` : n === 0 ? "Before you start" : `Week ${n} <small>of ${PROG.weeks}</small>`;
-  $("whSub").textContent = [isF ? "" : n === 0 ? "6-minute test" : PHASES[n], viewWeek === cw ? (isF ? "This week" : "this week") : "", st ? `${fmtDay(st)} \u2013 ${fmtDay(addDays(st,6))}` : ""].filter(Boolean).join(" \u00b7 ");
+  $("whSub").textContent = [isF ? "" : n === 0 ? "6-minute test" : PHASES[n] + (n === PROG.repeat ? `, repeat of Week ${n-1}` : ""), viewWeek === cw ? (isF ? "This week" : "this week") : "", st ? `${fmtDay(st)} \u2013 ${fmtDay(addDays(st,6))}` : ""].filter(Boolean).join(" \u00b7 ");
   // Foundation weeks count toward Foundation, not the race plan
   let hp = progressTotals().pct;
   if(isF){ const ids = fndSchedule().flatMap(w => fndSessions(w)).map(x => x.id); hp = Math.round(ids.filter(x => (state.ftick||{})[x]).length / ids.length * 100); }
@@ -780,6 +853,10 @@ function setTab(tab, focus){
 /* ============================ WHAT'S NEW ============================
    Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
 const NEWS = [
+  {id:7, when:"30 December 2026", title:"Change the week you\u2019re in", items:[
+    ["Ahead or behind the calendar?", "Choose the week you\u2019re really in, under your plan in My details. The dates move and your ticks stay. Race week stays where it is.", ["setup", "Open my details"]],
+    ["Already have a 6-minute test?", "When you build a plan, you can now start Week 1 this week."]
+  ]},
   {id:6, when:"29 December 2026", title:"The leaderboard is here", items:[
     ["Join with a username", "Open Progress, then Leaderboard. Choose a username to see your rank for six scores. Tap a score to change the list.", ["prog", "Open Progress"]],
     ["You choose to join", "Nobody sees you until you do. Others see your username, scores, race day and plans done, never your email."]
@@ -988,7 +1065,7 @@ function render(){
       cur = s.w;
       const src = srcForWeek(s.w);
       const isNow = s.w > 0 && s.w === pwNow;
-      html += `<section class="week${isNow?" now":""}${viewWeek==="wk"+s.w?" sel":""}" id="wk${s.w}"><h2>${s.w===0?"Before you start":"Week "+s.w}<span class="phase">${s.w===0?"":PHASES[s.w]}</span>${isNow ? `<span class="nowtag">This week</span>` : ""}<span class="wpct" title="${wk[s.w].d} of ${wk[s.w].n} done">${Math.round(wk[s.w].d/wk[s.w].n*100)}%</span><span class="src">${src}</span></h2>`;
+      html += `<section class="week${isNow?" now":""}${viewWeek==="wk"+s.w?" sel":""}" id="wk${s.w}"><h2>${s.w===0?"Before you start":"Week "+s.w}<span class="phase">${s.w===0?"":PHASES[s.w] + (s.w === PROG.repeat ? ` \u00b7 repeat of Week ${s.w-1}` : "")}</span>${isNow ? `<span class="nowtag">This week</span>` : ""}<span class="wpct" title="${wk[s.w].d} of ${wk[s.w].n} done">${Math.round(wk[s.w].d/wk[s.w].n*100)}%</span><span class="src">${src}</span></h2>`;
       if(isNow) html += carryHtml(hr);
       if(s.w===0) html += `<a class="btn ghost trackbtn noprint" id="trackLink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=running+track+near+me">Find a running track near me</a>`;
     }
@@ -1316,6 +1393,7 @@ function planWeekNow(){ if(!hasPlan()) return null; return Math.round((mondayOf(
 function phaseCue(w){
   const ph = PHASES[w] || "", next = PHASES[w+1] || "";
   if(w === PROG.weeks) return "Race week: keep it light and fresh. No extras.";
+  if(w === PROG.repeat) return `This is your spare week, a repeat of Week ${w-1}. Legs flat? Treat it as an easier week.`;
   if(ph === "Deload") return "Deload week: shorter and easier on purpose. Skip extras.";
   if(w === PROG.retest || w === PROG.retest2) return "Retest at the end of this week. It updates your paces.";
   if(/race/i.test(ph)) return "Race-pace week. Practise running at your race pace.";
@@ -1382,7 +1460,7 @@ function renderPlanNow(){
   $("milestone").innerHTML = `<small>Next milestone</small>${esc(nextMilestone(pw))}`;
   const cw = calendarWeek(), here = !cw || viewWeek === cw;
   box.innerHTML = here
-    ? `${cw ? "" : `<p class="pn-cue"><b>${esc(head)}.</b> ${esc(cue)}</p>`}${cw && cue ? `<p class="pn-cue">${esc(cue)}</p>` : ""}${status && !onCard && !/On track/.test(status) ? `<p class="pn-status">${esc(status)}</p>` : ""}`
+    ? `${cw ? "" : `<p class="pn-cue"><b>${esc(head)}.</b> ${esc(cue)}</p>`}${cw && cue ? `<p class="pn-cue">${esc(cue)}</p>` : ""}${status && !onCard && !/On track/.test(status) ? `<p class="pn-status">${esc(status)}${/ahead of the calendar|week behind/.test(status) && weekMove(/ahead/.test(status) ? 1 : -1) ? ` <button type="button" class="clink" data-tab="setup" data-focus="nowSel">Change my week</button>` : ""}</p>` : ""}`
     : `<button type="button" class="btn ghost" data-week="${cw}">Back to this week</button>`;
 }
 
@@ -2724,7 +2802,7 @@ function queueSync(){
 }
 async function syncProgress(){
   if(!state.unlocked || state.share === false || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) return;
-  const entries = [], summary = athleteSummary(), key = PROG.key, rows = state.rows[key] || (state.rows[key] = {});
+  const entries = [], summary = athleteSummary(), key = planKey(PROG), rows = state.rows[key] || (state.rows[key] = {});
   PROGRAM.forEach((s,i)=>{
     const id = "s"+i, done = !!state.ticks[id], e = state.km[id];
     if(!done && !e && !rows[id]) return;   // never sent, nothing to blank
@@ -2736,14 +2814,14 @@ async function syncProgress(){
     const res = await fetch(SHEET_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
       body: JSON.stringify({kind:"progress", prog:key, name:state.name, email:state.email, coach:state.coach, entries, summary})});
     if((await res.json()).status !== "saved") return;
-    entries.forEach(x => { if(!x.done && x.km === "" && !(key === state.prog && hasRow(state, x.id))) delete rows[x.id]; });
+    entries.forEach(x => { if(!x.done && x.km === "" && !(key === planKey(PROG) && hasRow(state, x.id))) delete rows[x.id]; });
     save(state);
   }catch(e){ /* offline: the next change tries again */ }
 }
 
 async function sendRow(distance){
   const res = await fetch(SHEET_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
-    body: JSON.stringify({name:state.name, email:state.email, coach:state.coach, prog:PROG.key, distance, website:$("website").value})});
+    body: JSON.stringify({name:state.name, email:state.email, coach:state.coach, prog:planKey(PROG), distance, website:$("website").value})});
   return (await res.json()).status;
 }
 /* Both send buttons (details screen and More) show the same progress: idle, busy, sent. */
@@ -2979,8 +3057,17 @@ $("progPick").addEventListener("click", async e=>{
   renderProgPick();
 });
 
+$("nowSel").addEventListener("change", async ()=>{
+  const d = +$("nowSel").value - planWeekNow(), m = d ? weekMove(d) : null; if(!m) return renderNowWeek();
+  const old = parseISO(state.custom.start), start = addDays(old, -7*d);
+  if(!(await askConfirm(`Move to Week ${m.to}?\nWeek 1 ${start > new Date() ? "will start" : "becomes"} ${fmtDay(start)} instead of ${fmtDay(old)}. Your sessions, ticks and test results stay.\n\n${moveText(m)} Every week after it keeps its date, including race week.\n\nAdded this plan to your calendar? Delete those events and add it again.`, `Move to Week ${m.to}`, "Cancel"))) return renderNowWeek();
+  const was = JSON.stringify(state);
+  moveWeek(m, toISO(start));
+  setTab("week"); toast(`You\u2019re in Week ${m.to}`, ()=>{ state = JSON.parse(was); usePlan(); }, 12000);
+});
 $("raceDate").addEventListener("input", previewCustom);
 $("raceDate").addEventListener("change", previewCustom);
+document.querySelectorAll('input[name="startq"]').forEach(x => x.addEventListener("change", ()=>{ startTouched = true; previewCustom(); }));
 document.querySelectorAll('input[name="fndq"]').forEach(r => r.addEventListener("change", previewCustom));
 $("customGo").addEventListener("click", ()=> buildPlan(false));
 const ticked = o => Object.values(o || {}).filter(Boolean).length;
@@ -2994,7 +3081,7 @@ function startFresh(key){
   if(ticked(state.ticks) || ticked(state.ftick) || Object.keys(state.extra || {}).length) past.push(snap(state.prog, {...park(), ...Object.fromEntries(F.map(k => [k, state[k]]))}));
   if(key !== state.prog && state.store[key] && ticked(state.store[key].ticks)) past.push({prog: key, saved: today(), ...state.store[key]});
   state.past = past.slice(-6);
-  unpark({}); delete state.store[key]; delete state.rows[key];
+  unpark({}); delete state.store[key]; delete state.rows[planKey(ensureProgram(key))];
   state.ftick = {}; state.fon = {}; state.flog = {}; state.fchk = {ver:"", res:{}}; state.extra = {};
   const t = latest6();
   if(valid(t)){ state.test = String(t); state.retest = ""; state.retest2 = ""; ["test","retest","retest2"].forEach(k => { $(k).value = state[k]; }); }
@@ -3037,7 +3124,7 @@ async function buildPlan(quiet){
     if(testOnly && !state.ticks.s0){ state.ticks.s0 = true; if(testOnly.day) state.on.s0 = testOnly.day; save(state); }
   }
   if(typeof renderDays === "function") renderDays();
-  customOpen = false;                     // plan built: fold the setup away
+  customOpen = false; startTouched = false;   // plan built: fold the setup away
   renderProgPick();
   viewWeek = defaultWeek(); render(); updateStrip(); queueSync();
   if(!quiet){

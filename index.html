@@ -717,6 +717,9 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
 .join label{display:block;font-weight:600;margin:0 0 6px}
 .join input{width:100%;min-height:48px;margin:0 0 12px;padding:0 12px;border:2px solid var(--field);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.05rem}
 .join .cbmsg:empty{display:none}
+/* the week you're in */
+.nowweek{margin-top:10px}
+.nowweek .hint{margin:0;padding:0 0 12px}
 </style>
 </head>
 <body>
@@ -752,6 +755,11 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
           <option value="r">Regular runner</option>
           <option value="e">Experienced</option>
         </select></label>
+        <fieldset class="segrow startq">
+          <legend>When do you want to start?</legend>
+          <div class="seg two"><label><input type="radio" name="startq" value="now"><span>This week</span></label><label><input type="radio" name="startq" value="next" checked><span>Next Monday</span></label><i class="th"></i></div>
+          <span class="hint">This week suits you if your 6-minute test is already done. Otherwise use this week for the test.</span>
+        </fieldset>
         <fieldset class="segrow fndq" id="fndWrap" hidden>
           <legend>Can you run 30 minutes without stopping?</legend>
           <div class="seg two"><label><input type="radio" name="fndq" value="m"><span>Yes</span></label><label><input type="radio" name="fndq" value="b" checked><span>Not yet</span></label><i class="th"></i></div>
@@ -761,6 +769,7 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
       <p class="cbmsg" id="customMsg" role="status"></p>
       <button class="btn" id="customGo" type="button">Build my plan</button>
     </div>
+    <div class="rows nowweek" id="nowWeek" hidden><label class="rw"><span>I’m in</span><select id="nowSel"></select></label><p class="hint" id="nowHint"></p></div>
   </section>
 
   <div id="youBox">
@@ -1073,6 +1082,6 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
   </div></nav>
 </main>
 
-<script src="app.js?v=17" defer></script>
+<script src="app.js?v=18" defer></script>
 </body>
 </html>
