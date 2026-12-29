@@ -719,8 +719,8 @@ function defaultWeek(){
   const i = nextRunIndex();
   return "wk" + (i < 0 ? PROG.weeks : PROGRAM[i].w);
 }
-function weekDone(id){
-  if(id.startsWith("wkf")){ const s = fndSessions(fndSchedule()[+id.slice(3)-1]); return s.length > 0 && s.every(x => (state.ftick||{})[x.id]); }
+function weekDone(id, sched){
+  if(id.startsWith("wkf")){ const s = fndSessions((sched || fndSchedule())[+id.slice(3)-1]); return s.length > 0 && s.every(x => (state.ftick||{})[x.id]); }
   const w = +id.slice(2); let n = 0;
   for(let i = 0; i < PROGRAM.length; i++) if(PROGRAM[i].w === w){ n++; if(!state.ticks["s"+i]) return false; }
   return n > 0;
@@ -752,7 +752,8 @@ function renderWeekHead(){
   if(isF){ const ids = fndSchedule().flatMap(w => fndSessions(w)).map(x => x.id); hp = Math.round(ids.filter(x => (state.ftick||{})[x]).length / ids.length * 100); }
   $("whFill").style.width = hp + "%"; $("whLbl").textContent = isF ? "of Foundation" : "of plan done";
   if(isF){ cancelAnimationFrame(pctRun); $("whPct").textContent = hp + "%"; } else if(pctShown != null) $("whPct").textContent = pctShown + "%";
-  patchHtml($("wkBtns"), list.map(w => `<button type="button" id="p_${w.id}" data-week="${w.id}" class="${[w.id === viewWeek ? "on" : "", w.id === cw ? "now" : "", weekDone(w.id) ? "all" : ""].filter(Boolean).join(" ")}" aria-pressed="${w.id === viewWeek}" aria-label="${w.name}${weekDone(w.id) ? ", all done" : ""}${w.id === cw ? ", this week" : ""}">${w.txt}<i></i></button>`).join(""));
+  const sched = fnd() ? fndSchedule() : null, full = new Set(list.filter(w => weekDone(w.id, sched)).map(w => w.id));
+  patchHtml($("wkBtns"), list.map(w => `<button type="button" id="p_${w.id}" data-week="${w.id}" class="${[w.id === viewWeek ? "on" : "", w.id === cw ? "now" : "", full.has(w.id) ? "all" : ""].filter(Boolean).join(" ")}" aria-pressed="${w.id === viewWeek}" aria-label="${w.name}${full.has(w.id) ? ", all done" : ""}${w.id === cw ? ", this week" : ""}">${w.txt}<i></i></button>`).join(""));
   $("wkPill").style.transform = `translateX(${at*52}px)`;
   centreWeek();
 }
@@ -1050,10 +1051,10 @@ function fndWeekNow(){ const f = fnd(); if(!f) return 0; return Math.round((mond
 const fid = (k, n) => `f${k}_${n}`;
 function bestNonStop(){ let b = 0; Object.values(state.flog || {}).forEach(l => { const v = Number(l.ns)||0; if(v > b) b = v; }); return b; }
 // How a finished (or not) Foundation week went: easy | ok | hard | missed | future
-function fndResult(k){
+function fndResult(k, now){
   const ids = [1,2,3].map(n => fid(k,n)).filter(id => fndHasRun(k, id));
   const ft = state.ftick || {}, logs = state.flog || {};
-  if(!ids.every(id => ft[id])) return k < fndWeekNow() ? "missed" : "future";
+  if(!ids.every(id => ft[id])) return k < now ? "missed" : "future";
   // the 12-minute check has no feel rating, so only the runs count here
   const runIds = ids.filter(id => !((k === 1 || k % 4 === 0) && id === fid(k,1)));
   const feels = runIds.map(id => (logs[id] || {}).feel).filter(Boolean);
@@ -1067,13 +1068,13 @@ const FND_HOW = {easy:"Last week felt easy, so +10%.", ok:"Last week was OK, so 
 function fndSchedule(){
   const f = fnd(); if(!f) return [];
   const base = f.track === "b" ? 60 : 90, cap = f.track === "b" ? 135 : 180;
-  const out = []; let L = base;
+  const out = [], now = fndWeekNow(); let L = base;
   for(let k = 1; k <= f.weeks; k++){
     const easier = k % 4 === 0;
     let how = k === 1 ? "Your starting week." : "";
     if(k > 1 && !easier){
       const p = (k-1) % 4 === 0 ? k-2 : k-1;       // the last loaded week before this one
-      const res = fndResult(p);
+      const res = fndResult(p, now);
       L = Math.min(cap, L * ({easy:1.10, ok:1.05, hard:1, missed:1, future:1.10}[res]));
       how = FND_HOW[res];
     }
@@ -1205,7 +1206,7 @@ function dayWord(iso){
   if(!iso) return "";
   if(iso === today()) return "Today";
   if(iso === toISO(addDays(new Date(), -1))) return "Yesterday";
-  return parseISO(iso).toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"});
+  return WEEKDAY_FMT.format(parseISO(iso));
 }
 function miniDone(id, amount){
   const d = dayWord(runDate(id));
@@ -1396,7 +1397,7 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("cfModal")
 ["input","change"].forEach(t => $("program").addEventListener(t, e => { const w = e.target.closest(".week"); if(w) drawn.set(w.id, ""); }, true));
 ["name","age","email","test","retest","retest2","test1"].forEach(k=>{
   $(k).value = state[k]||"";
-  $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); if(k === "test1") queueSync(); });
+  $(k).addEventListener("input", e=>{ state[k]=e.target.value.trim(); save(state); if(k !== "name" && k !== "email") render(); updateSummaries(); if(typeof updateCalHints==="function") updateCalHints(); if(k === "test1") queueSync(); });
 });
 ["test","retest","retest2"].forEach(k=> $(k).addEventListener("change", ()=>{
   const i = PROGRAM.findIndex(s => s.test && s.w < PROG.weeks && testField(s) === k), id = "s"+i;
@@ -1593,7 +1594,8 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("arModal")
 function mondayOf(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x; }
 // Which calendar week (Mon-Sun) the strip and the progress image show. 0 = this week, -1 = last week.
 let weekOffset = 0;
-const fmtDay = d => d.toLocaleDateString(undefined,{day:"numeric",month:"short"});
+const DAY_FMT = new Intl.DateTimeFormat(undefined,{day:"numeric",month:"short"}), WEEKDAY_FMT = new Intl.DateTimeFormat(undefined,{weekday:"short",day:"numeric",month:"short"});
+const fmtDay = d => DAY_FMT.format(d);
 function weekWindow(off){ const start = addDays(mondayOf(new Date()), off*7); return {start, end:addDays(start,7), last:addDays(start,6)}; }
 // The earliest week that has a logged distance, as an offset from this week.
 function minWeekOffset(){
