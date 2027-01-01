@@ -80,6 +80,7 @@ button,input,select{font:inherit;color:inherit}
 .custombox .cbgrid{margin-bottom:8px}
 .cbmsg{font-size:.88rem;margin:0 0 10px;color:var(--muted)}
 .cbmsg.bad{color:var(--vo2)}
+.cbmsg.warn{color:var(--ink);background:var(--lt-bg);border-radius:10px;padding:11px 12px}
 .go{--c:var(--go);--cb:var(--go-bg)} .hr{--c:var(--hr);--cb:var(--hr-bg)} .lane .p.span{grid-column:2/-1} .aer{--c:var(--aer);--cb:var(--aer-bg)} .lt{--c:var(--lt);--cb:var(--lt-bg)} .vo2{--c:var(--vo2);--cb:var(--vo2-bg)}
 
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 8px}
@@ -756,10 +757,21 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
           <option value="r">Regular runner</option>
           <option value="e">Experienced</option>
         </select></label>
+        <fieldset class="segrow resq" id="resWrap" hidden>
+          <legend>Already partway through?</legend>
+          <div class="seg two"><label><input type="radio" name="resq" value="n" checked><span>No</span></label><label><input type="radio" name="resq" value="y"><span>Yes</span></label><i class="th"></i></div>
+          <span class="hint">Choose Yes if you lost your progress and want to carry on from the week you were up to.</span>
+        </fieldset>
+        <label class="rw" id="resWeekRow" hidden><span>Week you’re up to</span><select id="resWeek"></select></label>
+        <fieldset class="segrow restick" id="resTickWrap" hidden>
+          <legend>Tick off the weeks before it?</legend>
+          <div class="seg two"><label><input type="radio" name="restick" value="y" checked><span>Yes, I did them</span></label><label><input type="radio" name="restick" value="n"><span>No, leave them</span></label><i class="th"></i></div>
+          <span class="hint">You can tick or untick single runs later.</span>
+        </fieldset>
         <fieldset class="segrow startq">
-          <legend>When do you want to start?</legend>
+          <legend id="startLbl">When do you want to start?</legend>
           <div class="seg two"><label><input type="radio" name="startq" value="now"><span>This week</span></label><label><input type="radio" name="startq" value="next" checked><span>Next Monday</span></label><i class="th"></i></div>
-          <span class="hint">This week suits you if your 6-minute test is already done. Otherwise use this week for the test.</span>
+          <span class="hint" id="startHint">This week suits you if your 6-minute test is already done. Otherwise use this week for the test.</span>
         </fieldset>
         <fieldset class="segrow fndq" id="fndWrap" hidden>
           <legend>Can you run 30 minutes without stopping?</legend>
@@ -1083,6 +1095,6 @@ footer p{max-width:34ch;margin:6px auto 0;font-size:.85rem}
   </div></nav>
 </main>
 
-<script src="app.js?v=18" defer></script>
+<script src="app.js?v=19" defer></script>
 </body>
 </html>

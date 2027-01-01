@@ -705,25 +705,61 @@ function mondayOf(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.ge
 // startIso is optional: only offered when the race is more than 16 weeks away.
 // More than 16 weeks away: Foundation fills the gap, then a 16-week plan finishes at the race.
 let startTouched = false;
+/* Joining a plan partway: an athlete picking up where they were (lost phone, cleared data), or one starting late.
+   Either way the plan still counts back from race day, and state.custom.join is the week they came in at. */
+let resPick = {};   // what the athlete has chosen on the setup screen: on, week, tick
+// Rebuilding mid-plan for the same race starts from the week they're in.
+function resumeDefault(){
+  const pw = planWeekNow();
+  return hasPlan() && $("raceDate").value === state.custom.race && pw >= 2 && pw <= PROG.weeks ? pw : 0;
+}
+const resumeOn = () => resPick.on != null ? resPick.on : resumeDefault() > 0;
+const resumeWeek = () => resPick.week || resumeDefault();
+const resumeTick = () => resPick.tick != null ? resPick.tick : !resumeDefault();
+const joinWeek = () => (state.custom || {}).join || 0;
 // This week suits a new athlete who already has a test result, while there's still time to fit the runs in (Mon to Thu).
 function startNow(){
   const el = document.querySelector('input[name="startq"]:checked');
-  return startTouched && el ? el.value === "now" : !hasPlan() && valid(latest6()) && (new Date().getDay()+6)%7 <= 3;
+  if(startTouched && el) return el.value === "now";
+  return resumeOn() || (!hasPlan() && valid(latest6()) && (new Date().getDay()+6)%7 <= 3);
 }
+const planFrom = () => startNow() ? mondayOf(new Date()) : nextMonday();
+const weeksTo = iso => iso ? Math.round((mondayOf(parseISO(iso)) - planFrom()) / (7*DAY)) + 1 : NaN;   // race week included
 function customFromRace(iso){
   if(!iso) return {err:"Choose your race date."};
-  const raceMon = mondayOf(parseISO(iso)), from = startNow() ? mondayOf(new Date()) : nextMonday();
-  const total = Math.round((raceMon - from) / (7*DAY)) + 1;
-  if(total < 8) return {err:"Your race is less than 8 weeks away. Plans need at least 8 weeks, so pick a later race or talk to your coach about a short block."};
+  if(iso < today()) return {err:"That date has passed. Choose your next race."};
+  const raceMon = mondayOf(parseISO(iso)), from = planFrom(), total = weeksTo(iso);
+  if(total < 1) return {err:"Your race is this week, so there\u2019s nothing to build from next Monday. Choose This week to see race week."};
+  if(resumeOn() && total <= 15){
+    const wk = resumeWeek(), n = total + wk - 1;
+    if(!wk) return {err:"Choose the week you were up to.", ask:true};
+    if(n < 8 || n > 16) return {err:"That week doesn\u2019t fit your race date. Choose another.", ask:true};
+    return {n, start: addDays(from, -(wk-1)*7), raceMon, far:false, early:false, fw:0, join:wk, resume:true, total};
+  }
+  // Under 8 weeks: join the 8-week plan partway, with a warning.
+  if(total < 8) return {n:8, start: addDays(raceMon, -7*7), raceMon, far:false, early:false, fw:0, join: 9 - total, late:true, total};
   if(total <= 16) return {n: total, start: from, raceMon, far:false, early:false, fw:0};
   return {n:16, start: addDays(raceMon, -15*7), raceMon, far:true, early:false, fw: total - 16, from};
+}
+function paintResume(){
+  const iso = $("raceDate").value, t = weeksTo(iso), show = t >= 1 && t <= 15 && iso >= today(), on = show && resumeOn();
+  $("resWrap").hidden = !show; $("resWeekRow").hidden = $("resTickWrap").hidden = !on;
+  document.querySelectorAll('input[name="resq"]').forEach(x => { x.checked = (x.value === "y") === resumeOn(); });
+  document.querySelectorAll('input[name="restick"]').forEach(x => { x.checked = (x.value === "y") === resumeTick(); });
+  $("startLbl").textContent = on ? "When will you do that week?" : "When do you want to start?";
+  $("startHint").hidden = on;
+  if(!on) return;
+  let o = `<option value="">Choose</option>`;
+  for(let k = Math.max(2, 9-t); k <= 17-t; k++) o += `<option value="${k}">Week ${k}</option>`;
+  patchHtml($("resWeek"), o);
+  $("resWeek").value = String(resumeWeek() || ""); if($("resWeek").selectedIndex < 0) $("resWeek").value = "";
 }
 function paintStart(){ const v = startNow() ? "now" : "next"; document.querySelectorAll('input[name="startq"]').forEach(x => { x.checked = x.value === v; }); }
 function renderCustomBox(){
   if(!$("customBox")) return;
-  paintStart(); renderNowWeek();
   const c = state.custom || {};
   if(document.activeElement !== $("raceDate")) $("raceDate").value = c.race || "";
+  paintStart(); paintResume(); renderNowWeek();
   $("level").value = c.level || "r";
   const pre = customFromRace($("raceDate").value);
   $("fndWrap").hidden = !pre.far;
@@ -742,12 +778,23 @@ function renderCustomBox(){
   }
 }
 function previewCustom(){
-  paintStart();
+  paintStart(); paintResume();
   const r = customFromRace($("raceDate").value), msg = $("customMsg");
   $("fndWrap").hidden = !r.far;
-  msg.className = "cbmsg" + (r.err ? " bad" : "");
+  msg.className = "cbmsg" + (r.ask ? "" : r.err ? " bad" : r.late ? " warn" : "");
+  $("customGo").textContent = r.late ? "Build it anyway" : PROG.custom && hasPlan() ? "Rebuild my plan" : "Build my plan";
   if(r.err){ msg.textContent = $("raceDate").value ? r.err : ""; return; }
   const end = fmtDay(addDays(r.start, (r.n-1)*7));
+  if(r.resume){ msg.textContent = `${r.n}-week plan. You\u2019ll be in Week ${r.join}${startNow() ? " this week" : ` from ${fmtDay(addDays(r.start, (r.join-1)*7))}`}, and race week starts ${end}. Your 6-min test sets your paces, so enter your latest result after this.`; return; }
+  if(r.late){
+    const left = `${r.total} week${r.total===1?"":"s"}`, skip = r.join === 2 ? "Week 1" : `Weeks 1 to ${r.join-1}`;
+    msg.innerHTML = `<b>This is a late start.</b> ` + (r.total < 4
+      ? `You have ${left} including race week. That\u2019s too short to build fitness, so these weeks only keep you sharp for race day. Talk to your coach first.`
+      : `You have ${left} including race week, and the shortest full plan is 8. You\u2019ll join it at Week ${r.join} and miss ${skip}, which ${r.join === 2 ? "eases" : "ease"} you in. Only do this if you already run regularly. If not, talk to your coach first.`)
+      + (r.total === 7 && !startNow() ? " Or choose This week to get all 8 weeks." : "")
+      + (valid(latest6()) ? "" : " Do your 6-min test before your first run.");
+    return;
+  }
   msg.textContent = r.far
     ? `Your race is ${r.fw + 16} weeks away. You'll start with ${r.fw} week${r.fw===1?"":"s"} of Foundation from ${fmtDay(r.from)} to build your base, then your 16-week plan from ${fmtDay(r.start)}. Race week starts ${end}.`
     : `${r.n}-week plan. Week 1 starts ${fmtDay(r.start)}. ${startNow() ? (valid(latest6()) ? "Your 6-min test is done, so go straight into Week 1." : "Do your 6-min test first, then start your runs.") : "Do your 6-min test the week before."}`;
@@ -853,6 +900,10 @@ function setTab(tab, focus){
 /* ============================ WHAT'S NEW ============================
    Newest first. Add an update at the top with a higher id: athletes then see a dot on More until they open it. */
 const NEWS = [
+  {id:8, when:"1 January 2027", title:"Pick up where you left off", items:[
+    ["Lost your progress?", "Enter your race date, choose Yes under Already partway through, then the week you\u2019re up to. You can tick off the weeks you\u2019ve done in one go.", ["setup", "Open my details"]],
+    ["Race less than 8 weeks away?", "You can now build a plan. You join the 8-week plan partway, with a warning about what you\u2019ll miss."]
+  ]},
   {id:7, when:"30 December 2026", title:"Change the week you\u2019re in", items:[
     ["Ahead or behind the calendar?", "Choose the week you\u2019re really in, under your plan in My details. The dates move and your ticks stay. Race week stays where it is.", ["setup", "Open my details"]],
     ["Already have a 6-minute test?", "When you build a plan, you can now start Week 1 this week."]
@@ -1334,6 +1385,7 @@ function carriedTest(){
   const pw = carryWeek(), at = pw ? carriedTestId(pw) : -1;
   if(at < 0) return -1;
   const s = PROGRAM[at], id = "s"+at;
+  if(s.w < joinWeek() && valid(latest6())) return -1;   // joined partway with a result already in
   if(state.ticks[id]) return runInWeek(id, 0) && state.carry["t"+pw] === id ? at : -1;
   return valid(parseFloat(state[testField(s)])) ? -1 : at;
 }
@@ -1434,6 +1486,9 @@ function renderPlanNow(){
     const f0 = f && fk < 1;
     head = f0 ? `Foundation starts ${fmtDay(parseISO(f.from))}` : `Week 1 starts ${fmtDay(parseISO(state.custom.start))}`;
     cue = f0 ? "Start with your 12-minute check." : "Do your 6-minute test this week (Before you start).";
+  } else if(pw < joinWeek()){
+    head = `You start at Week ${joinWeek()} on ${fmtDay(addDays(parseISO(state.custom.start), (joinWeek()-1)*7))}`;
+    cue = `${head}. ${valid(latest6()) ? "Keep this week easy." : "Use this week for your 6-min test."}`;
   } else if(pw > PROG.weeks){
     head = "Plan finished"; cue = "Race done? Build your next plan with a new race date.";
   } else {
@@ -1442,7 +1497,7 @@ function renderPlanNow(){
     let behind = 0, open = 0, ahead = 0;
     PROGRAM.forEach((s,i) => {
       const t = state.ticks["s"+i];
-      if(s.w < pw && !t && !s.test){ behind++; if(!state.skip["s"+i] && s.w < pw-1) open++; }
+      if(s.w < pw && s.w >= joinWeek() && !t && !s.test){ behind++; if(!state.skip["s"+i] && s.w < pw-1) open++; }
       if(s.w > pw && t) ahead++;
     });
     const ct = carriedTest(), testDue = ct >= 0 && !state.ticks["s"+ct], cr = carriedRun(), offer = carryChoices().length;
@@ -1743,7 +1798,7 @@ function nextRunIndex(){
     const t = carriedTest(), c = carriedRun();
     if(t >= 0 && !state.ticks["s"+t]) return t;
     if(c >= 0 && !state.ticks["s"+c]) return c;
-    const j = PROGRAM.findIndex((s,k)=> s.w >= pw && !state.ticks["s"+k]);
+    const j = PROGRAM.findIndex((s,k)=> s.w >= Math.max(pw, joinWeek()) && !state.ticks["s"+k]);
     if(j >= 0) return j;
   }
   return i;
@@ -1887,7 +1942,7 @@ const lastOf = h => Object.values(h).reduce((a, s) => s.t1 || a, 0);
 function plannedIn(off){
   const f = fnd(), k = f ? fndWeekNow() + off : 0;
   if(f && k >= 1 && k <= f.weeks) return fndSessions(fndSchedule()[k-1]).map(s => s.id).concat(k === f.weeks ? "s0" : []);
-  const pw = planWeekNow(); if(pw == null) return [];
+  const pw = planWeekNow(); if(pw == null || pw + off < joinWeek()) return [];
   return PROGRAM.map((s, i) => s.w > 0 && s.w === pw + off ? "s"+i : "").filter(Boolean);
 }
 function doneIds(){ return Object.keys(state.ticks).filter(k => k[0] === "s" && state.ticks[k]).concat(Object.keys(state.ftick || {}).filter(k => state.ftick[k])); }
@@ -1998,7 +2053,7 @@ function updateMine(){
   if(fresh.length){
     fresh.forEach(b => { state.told[b.id] = b.n; }); save(state);
     const msg = `New badge${fresh.length > 1 ? "s" : ""}: ${fresh.map(b => b.name + (b.n > 1 ? ` \u00d7${b.n}` : "")).join(", ")}`;
-    setTimeout(()=>{ if($("toast").hidden) toast(msg); else $("toastMsg").textContent += `. ${msg}`; }, 0);
+    setTimeout(()=>{ if($("toast").hidden) toast(msg); else $("toastMsg").textContent = $("toastMsg").textContent.replace(/\.$/, "") + `. ${msg}`; }, 0);
   }
   if(document.body.dataset.tab === "prog"){
     patchHtml($("mineTop"), scoreCard()); patchHtml($("mine"), recordsHtml() + badgesHtml() + plansHtml());
@@ -2852,7 +2907,7 @@ async function sendResults(fromMore){
   if(!valid(t)) return need("Enter your 6-min test distance first.", "test");
   if(!$("consent").checked) return need("Turn on sharing with your coach first.", "consent");
   // Race date typed but the plan not built yet: build it, so the right plan is unlocked and sent.
-  if(!hasPlan() && $("raceDate").value && !customFromRace($("raceDate").value).err && !(await buildPlan(true))) return;
+  if(!hasPlan() && $("raceDate").value && !customFromRace($("raceDate").value).err && !customFromRace($("raceDate").value).late && !(await buildPlan(true))) return;
   const dists = [t]; if(valid(r) && r!==t) dists.push(r);
   const r2 = parseFloat(state.retest2); if(PROG.retest2 && valid(r2) && !dists.includes(r2)) dists.push(r2);
   sending = true; setSend("busy");
@@ -2937,8 +2992,8 @@ function buildEvents(fromWeek, toWeek, includeTest){
   const start = parseISO(state.start);
   const events = [];
   PROGRAM.forEach(s=>{
-    if(s.w===0 && !includeTest) return;
-    if(s.w!==0 && (s.w<fromWeek || s.w>toWeek)) return;
+    if(s.w===0 && (!includeTest || joinWeek())) return;
+    if(s.w!==0 && (s.w<Math.max(fromWeek, joinWeek()) || s.w>toWeek)) return;   // nothing from before they joined
     const windowStart = addDays(start, (s.w===0 ? -1 : s.w-1)*7);
     const slots = datesInWindow(windowStart);
     const runNo = s.w===0 ? 1 : parseInt(s.run.replace(/\D/g,""),10);
@@ -3068,6 +3123,9 @@ $("nowSel").addEventListener("change", async ()=>{
 $("raceDate").addEventListener("input", previewCustom);
 $("raceDate").addEventListener("change", previewCustom);
 document.querySelectorAll('input[name="startq"]').forEach(x => x.addEventListener("change", ()=>{ startTouched = true; previewCustom(); }));
+document.querySelectorAll('input[name="resq"]').forEach(x => x.addEventListener("change", ()=>{ resPick.on = x.value === "y"; previewCustom(); }));
+document.querySelectorAll('input[name="restick"]').forEach(x => x.addEventListener("change", ()=>{ resPick.tick = x.value === "y"; previewCustom(); }));
+$("resWeek").addEventListener("change", ()=>{ resPick.week = +$("resWeek").value || 0; previewCustom(); });
 document.querySelectorAll('input[name="fndq"]').forEach(r => r.addEventListener("change", previewCustom));
 $("customGo").addEventListener("click", ()=> buildPlan(false));
 const ticked = o => Object.values(o || {}).filter(Boolean).length;
@@ -3090,7 +3148,7 @@ function startFresh(key){
 async function buildPlan(quiet){
   const r = customFromRace($("raceDate").value), lv = $("level").value;
   if(r.err){ const m = $("customMsg"); m.className = "cbmsg bad"; m.textContent = r.err; return false; }
-  const key = `c${r.n}${lv}${r.early ? "x" : ""}`;
+  const key = `c${r.n}${lv}${r.early ? "x" : ""}`, tickOld = !!r.resume && resumeTick();
   const was = state.custom || {}, start = toISO(r.start), sameWeek = hasPlan() && was.start === start;
   // Same race week: Foundation carries on from where it is instead of starting again.
   const keepF = r.far && sameWeek && was.fnd ? was.fnd : null;
@@ -3112,7 +3170,9 @@ async function buildPlan(quiet){
   if(fresh) startFresh(key);
   else if(key !== state.prog){ keepStats("store:" + state.prog); delete state.hist["store:" + key]; }   // that plan's ticks come back, so they count as this one's
   const track = (document.querySelector('input[name="fndq"]:checked') || {}).value || "b";
+  const join = r.join || (sameWeek && key === state.prog ? was.join : 0);
   state.custom = {race: $("raceDate").value, level: lv, start, n: r.n, x: !!r.early};
+  if(join) state.custom.join = join;
   if(r.far) state.custom.fnd = {from: keepF ? keepF.from : toISO(r.from), weeks: keepF ? keepF.weeks : r.fw, track};
   state.start = toISO(r.start);           // the calendar starts where the plan does
   if($("startDate")) $("startDate").value = state.start;
@@ -3123,8 +3183,13 @@ async function buildPlan(quiet){
     setProgram(key);
     if(testOnly && !state.ticks.s0){ state.ticks.s0 = true; if(testOnly.day) state.on.s0 = testOnly.day; save(state); }
   }
+  // Weeks before the one they joined at: ticked if they say they did them, otherwise set aside so nothing nags about them.
+  if(r.join && (tickOld || fresh || testOnly)) PROGRAM.forEach((s, i) => {
+    if(s.w >= r.join) return;
+    if(tickOld) state.ticks["s"+i] = true; else if(!s.test && !state.ticks["s"+i]) state.skip["s"+i] = true;
+  });
   if(typeof renderDays === "function") renderDays();
-  customOpen = false; startTouched = false;   // plan built: fold the setup away
+  customOpen = false; startTouched = false; resPick = {};   // plan built: fold the setup away
   renderProgPick();
   viewWeek = defaultWeek(); render(); updateStrip(); queueSync();
   if(!quiet){
